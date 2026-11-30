@@ -1,0 +1,37 @@
+棋谱来源（2026-11-30）
+
+cho.sgf / gu.sgf / lee.sgf：Go Game Guru / An Younggil，CC BY-NC-SA 4.0，见 LICENSE.txt。
+其他新增棋谱为 Andries Brouwer / CWI 收录的无评注对局记录；LICENSE.txt 不适用于这些文件。原始 SGF 与 SO 来源字段均保留。
+
+cho.sgf — 赵治勋 × 曹薰铉 · 2015
+https://github.com/gogameguru/commented-go-games/blob/master/2015/08/Cho-Chikun-vs-Cho-Hunhyun-20150726-Commentary-An-Younggil-8p.sgf
+gu.sgf — 古力 × 周睿羊 · 2015
+https://github.com/gogameguru/commented-go-games/blob/master/2015/06/Gu-Li-vs-Zhou-Ruiyang-20150603-Commentary-An-Younggil.sgf
+lee.sgf — 李世石 × 陈耀烨 · 2013
+https://github.com/gogameguru/commented-go-games/blob/master/2015/08/Lee-Sedol-vs-Chen-Yaoye-20131008-Commentary-An-Younggil.sgf
+mini-871010.sgf — 仓桥正行 × 石田笃司 · 1987
+https://homepages.cwi.nl/~aeb/go/games/games/other_sizes/9x9/Minigo/871010.sgf
+mini-871031.sgf — 田以生 × 仓桥正行 · 1987
+https://homepages.cwi.nl/~aeb/go/games/games/other_sizes/9x9/Minigo/871031.sgf
+mini-871114.sgf — 植木善大 × 田以生 · 1987
+https://homepages.cwi.nl/~aeb/go/games/games/other_sizes/9x9/Minigo/871114.sgf
+mini-880528.sgf — 结城聪 × 矢田直己 · 1988
+https://homepages.cwi.nl/~aeb/go/games/games/other_sizes/9x9/Minigo/880528.sgf
+pro13-4.sgf — 石田芳夫 × 山下敬吾 · 首轮
+https://homepages.cwi.nl/~aeb/go/games/games/other_sizes/13x13/2014/4.sgf
+pro13-5.sgf — 张栩 × 高尾绅路 · 半决赛
+https://homepages.cwi.nl/~aeb/go/games/games/other_sizes/13x13/2014/5.sgf
+pro13-7.sgf — 高尾绅路 × 石田芳夫 · 决赛
+https://homepages.cwi.nl/~aeb/go/games/games/other_sizes/13x13/2014/7.sgf
+pro13-8.sgf — 王铭琬 × 张栩 · 季军赛
+https://homepages.cwi.nl/~aeb/go/games/games/other_sizes/13x13/2014/8.sgf
+alpha-lee-1.sgf — 李世石 × AlphaGo · 第 1 局
+https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/LeeSedol/1.sgf
+alpha-lee-2.sgf — 李世石 × AlphaGo · 第 2 局
+https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/LeeSedol/2.sgf
+alpha-lee-3.sgf — 李世石 × AlphaGo · 第 3 局
+https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/LeeSedol/3.sgf
+alpha-lee-4.sgf — 李世石 × AlphaGo · 第 4 局
+https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/LeeSedol/4.sgf
+alpha-lee-5.sgf — 李世石 × AlphaGo · 第 5 局
+https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/LeeSedol/5.sgf

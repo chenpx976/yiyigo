@@ -1,0 +1,6 @@
+[
+ {"id":"atari","name":"打吃 · 一块白棋仅剩一气","file":"atari.sgf","point":31,"atari":1,"double":false},
+ {"id":"double-atari","name":"双打吃 · E6 同时威胁两块白棋","file":"double-atari.sgf","point":31,"atari":0,"double":true},
+ {"id":"cut","name":"断点 · 小跳的中间交叉点","file":"cut.sgf","point":31,"atari":0,"double":false},
+ {"id":"shared-liberty","name":"打吃 · 两块棋共享最后一气","file":"shared-liberty.sgf","point":31,"atari":2,"double":false}
+]
