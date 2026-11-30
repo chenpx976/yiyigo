@@ -1,0 +1,11 @@
+{
+  "id":"./", "name":"弈意 · 棋有呼吸", "short_name":"弈意",
+  "description":"有气脉、有眼形提示的围棋棋盘，支持离线对弈与教学演示。",
+  "lang":"zh-CN", "start_url":"./", "scope":"./", "display":"standalone",
+  "background_color":"#102421", "theme_color":"#102421",
+  "icons":[
+    {"src":"icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"icons/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

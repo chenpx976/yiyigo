@@ -21,7 +21,8 @@
     "test:qi-mai": "node --import tsx --test tests/qi-mai-corpus.test.ts tests/case-atlas.test.ts tests/visual-atlas.test.ts tests/whole-connection.test.ts tests/surface-reset.test.ts tests/stone-body.test.ts tests/thread-route.test.ts",
     "deploy:pages": "npm run check && node scripts/deploy-pages.mjs",
     "test:idle": "node --test browser/idle-page.test.mjs",
-    "test:pixi": "node --test browser/pixi-home.test.mjs browser/pixi-lifecycle.test.mjs"
+    "test:pixi": "node --test browser/pixi-home.test.mjs browser/pixi-lifecycle.test.mjs",
+    "test:pwa": "npm run build && node --test browser/replies-pwa.test.mjs"
   },
   "dependencies": {
     "three": "0.187.0",

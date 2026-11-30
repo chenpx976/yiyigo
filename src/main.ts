@@ -1,4 +1,6 @@
-import { eyeLessons, eyeLessonPosition } from "./eye-lessons";
+import { eyeLessons, eyeLessonPosition, eyeReplyPosition } from "./eye-lessons";
+import { StoneSound } from "./stone-sound";
+import { setupPwa } from "./pwa";
 import { setupInterface } from "./interface";
 import { gameRecords as records, recordLabel } from "./game-catalog";
 import "./style.css";
@@ -29,19 +31,21 @@ let game = new Go(9),
   kifu: Kifu | null = null,
   cursor = 0,
   selected = -1;
+let lessonIndex=-1,lessonStep=-1;
 let lessonReturn:{game:Go;review:boolean;kifu:Kifu|null;cursor:number;selected:number;status:string}|null=null;
 let auto: ReturnType<typeof setInterval> | null = null,
   worker: Worker | null = null,
   requestId = 0,
   recordLoader = new RecordLoader(),
-  sound = false,
-  audio: AudioContext | null = null;
+  sound = false;
+const stoneSound=new StoneSound();
 let saveFailed = false;
 let statusText = get("status").textContent || "";
 const msg = (s: string) => {
   statusText = s;
   get("status").textContent = s + (saveFailed ? " 浏览器存储不可用；可导出 SGF 保存本局。" : "");
 };
+setupPwa();
 const board = new BoardView(get("board"), activate, inspect);
 get("eye-demo").onclick=()=>board.demonstrateEye();
 get("eye-own-first").onclick=()=>board.setEyeSide(false);
@@ -74,20 +78,7 @@ function persist() {
   }
   msg(statusText);
 }
-function ping() {
-  if (!sound) return;
-  audio ??= new AudioContext();
-  void audio.resume();
-  const o = audio.createOscillator(),
-    gain = audio.createGain();
-  o.frequency.setValueAtTime(430, audio.currentTime);
-  o.frequency.exponentialRampToValueAtTime(180, audio.currentTime + 0.08);
-  gain.gain.setValueAtTime(0.13, audio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.13);
-  o.connect(gain).connect(audio.destination);
-  o.start();
-  o.stop(audio.currentTime + 0.14);
-}
+function ping() { if(sound)void stoneSound.play(); }
 function local(i: number) {
   const context = localSituation(game, i);
   get("local-title").textContent = `${context.zone} · 第 ${context.line} 路`;
@@ -137,6 +128,16 @@ function inspect(i: number) {
 }
 function update(animate = false) {
   board.render(game, selected, animate, !review);
+  get("eye-lesson-note").hidden=lessonStep>=0;
+  get("lesson-line-start").hidden=!lessonReturn||lessonStep>=0;
+  get("lesson-line-controls").hidden=!lessonReturn||lessonStep<0;
+  get("board").dataset.lessonStep=String(lessonStep);
+  if(lessonReturn&&lessonStep>=0){
+    const frame=eyeReplyPosition(lessonIndex,lessonStep);
+    get("lesson-line-note").textContent=`第 ${lessonStep} / ${frame.total} 手 · ${frame.note}`;
+    get<HTMLButtonElement>("lesson-line-prev").disabled=lessonStep===0;
+    get<HTMLButtonElement>("lesson-line-next").disabled=lessonStep===frame.total;
+  }
   get("turn").textContent = game.ended
     ? "双方停着 · 本局结束"
     : game.turn === 1
@@ -198,7 +199,7 @@ function move(i: number | null) {
     return;
   }
   selected = -1;
-  ping();
+  if(i!==null)ping();
   update(true);
   persist();
   const captured = game.captures[color] - before;
@@ -283,18 +284,35 @@ function syncMode() {
 }
 function closeLesson() {
   if(!lessonReturn)return;
-  const previous=lessonReturn;lessonReturn=null;
+  const previous=lessonReturn;lessonReturn=null;lessonIndex=lessonStep=-1;
   game=previous.game;review=previous.review;kifu=previous.kifu;cursor=previous.cursor;selected=previous.selected;
   syncMode();update();msg(previous.status);scheduleBot();
   if(review&&!kifu)void loadRecord();
 }
 get("eye-lesson-exit").onclick=closeLesson;
+function seekLesson(step:number){
+  if(!lessonReturn)return;
+  const frame=eyeReplyPosition(lessonIndex,step);
+  const forward=step>lessonStep;
+  lessonStep=step;game=frame.game;selected=frame.selected;update();
+  if(forward&&game.history.at(-1)?.move!=null)ping();
+}
+get("lesson-line-start").onclick=()=>seekLesson(0);
+get("lesson-line-prev").onclick=()=>seekLesson(Math.max(0,lessonStep-1));
+get("lesson-line-next").onclick=()=>seekLesson(Math.min(7,lessonStep+1));
+get("lesson-line-reset").onclick=()=>seekLesson(0);
+get("lesson-line-exit").onclick=()=>{
+  if(!lessonReturn)return;
+  const frame=eyeLessonPosition(lessonIndex);lessonStep=-1;game=frame.game;selected=frame.selected;
+  update();board.demonstrateEye();board.setEyeSide(true);
+};
 document.querySelectorAll<HTMLButtonElement>('[data-eye-lesson]').forEach(button=>{
   button.onclick=()=>{
     const index=Number(button.dataset.eyeLesson),lesson=eyeLessons[index],position=eyeLessonPosition(index);
     cancelBot();recordLoader.cancel();stop();
     if(!lessonReturn)lessonReturn={game,review,kifu,cursor,selected,status:statusText};
     if(!review)savedGame=game;
+    lessonIndex=index;lessonStep=-1;
     review=true;kifu=null;cursor=0;game=position.game;selected=position.selected;
     get("eye-lesson-title").textContent=`${lesson.name} · 做活教学示例`;
     get("eye-lesson-note").textContent=lesson.note;
@@ -311,7 +329,7 @@ function newGame() {
   cancelBot();
   recordLoader.cancel();
   stop();
-  lessonReturn=null;
+  lessonReturn=null;lessonIndex=lessonStep=-1;
   review = false;
   kifu = null;
   cursor = 0;
@@ -371,7 +389,7 @@ async function loadRecord() {
         `${import.meta.env.BASE_URL}games/${record.file}.sgf`,
         { signal },
       );
-      if (!response.ok) throw Error("棋谱读取失败");
+      if (!response.ok) throw Error(response.headers.get("X-Yiyigo-Offline")==="missing"?"这份棋谱尚未离线保存，请联网打开一次。":"棋谱读取失败");
       return response.text();
     },
     (parsed) => {
@@ -473,6 +491,7 @@ get<HTMLInputElement>("import").onchange = async (event) => {
 };
 get("sound").onclick = () => {
   sound = !sound;
+  stoneSound.setEnabled(sound);
   get("sound").textContent = `声音 · ${sound ? "开" : "关"}`;
   get("sound").setAttribute("aria-pressed", String(sound));
   ping();
@@ -514,7 +533,7 @@ if (import.meta.hot)
     recordLoader.cancel();
     stop();
     board.destroy();
-    void audio?.close();
+    stoneSound.destroy();
   });
 
 setupInterface();
