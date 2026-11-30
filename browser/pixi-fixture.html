@@ -1,0 +1,8 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><style>body{margin:0}#board{width:640px;height:640px;position:relative}#board canvas{width:100%;height:100%}.board-hits{position:absolute;inset:0}.intersection{position:absolute;border:0;padding:0;background:transparent}</style><div id="board"></div><div id="fps-panels" hidden></div><div id="fps-reading" hidden></div><script type="module">
+import {BoardView} from '/src/pixi/board-view.ts';
+import {gameFromKifu,parseSGF} from '/src/engine.ts';
+let game=gameFromKifu(parseSGF('(;SZ[9])'));
+const host=document.querySelector('#board'),board=new BoardView(host,()=>{},()=>{});
+await board.init();board.render(game,-1);
+window.pixiFixture={board,load(sgf){game=gameFromKifu(parseSGF(sgf));board.render(game,-1);},play(i){const err=game.play(i);if(err)throw Error(err);board.render(game,-1,true);},undo(){game.undo();board.render(game,-1,true);},reset(){board.render(game,-1,false);},get game(){return game;},destroy(){board.destroy();}};
+</script></html>

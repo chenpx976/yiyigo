@@ -42,7 +42,7 @@ async function session(t, { motion = "reduce", url = origin, init, expectedConso
 }
 async function ready(page, count = 0) {
   await page.waitForFunction(n => document.querySelector("#board")?.dataset.stoneCount === String(n), count);
-  assert.equal(await page.locator("#board").getAttribute("data-renderer"), "three-webgl-pbr");
+  assert.equal(await page.locator("#board").getAttribute("data-renderer"), page.url().includes("/browser/board-fixture.html") ? "three-webgl-pbr" : "pixi-webgl");
   await page.locator("#board canvas").waitFor({ state: "visible" });
 }
 async function text(page, selector, expected) {
@@ -67,7 +67,9 @@ async function seek(page, value) {
 }
 async function exportRecord(page) {
   const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "棋局设置", exact: true }).click();
   await page.locator("#export").click();
+  await page.keyboard.press("Escape");
   const download = await pending;
   assert.equal(await download.failure(), null);
   return readFile(await download.path(), "utf8");
@@ -188,6 +190,7 @@ test("failed storage writes remain visible while play, undo and SGF export still
   await page.locator("#undo").click();
   await text(page, "#turn", "白棋落子");
   assert.match(await page.locator("#status").textContent(), /浏览器存储不可用/);
+  await page.getByRole("button", { name: "棋局设置", exact: true }).click();
   await page.locator("#new").click();
   await ready(page);
   assert.match(await page.locator("#status").textContent(), /浏览器存储不可用/);
@@ -399,7 +402,9 @@ test("real Worker module load failure falls back to playable and persisted human
     aborted.add(route.request().url());
     await route.abort("failed");
   });
+  await page.getByRole("button", { name: "棋局设置", exact: true }).click();
   await page.locator("#opponent").selectOption("bot");
+  await page.keyboard.press("Escape");
   await page.locator("#board .intersection").nth(40).click();
   await page.waitForFunction(() => document.querySelector("#opponent").value === "human");
   assert.equal(aborted.size, 1, "the real worker module network request must have failed");
@@ -419,7 +424,9 @@ test("real Worker moves once, and delayed computed replies cannot mutate a new g
   const page = await session(t, { init: workerTiming });
   page.on("dialog", dialog => dialog.accept());
   await ready(page);
+  await page.getByRole("button", { name: "棋局设置", exact: true }).click();
   await page.locator("#opponent").selectOption("bot");
+  await page.keyboard.press("Escape");
   const worker = page.waitForEvent("worker");
   await page.locator("#board .intersection").nth(40).click();
   assert.match((await worker).url(), /bot\.worker/);
@@ -439,10 +446,12 @@ test("real Worker moves once, and delayed computed replies cannot mutate a new g
   assert.equal(await exportRecord(page), completed);
   await text(page, "#turn", "黑棋落子");
 
+  await page.getByRole("button", { name: "棋局设置", exact: true }).click();
   await page.locator("#new").click();
   await ready(page);
   await page.locator("#board .intersection").nth(40).click();
   await computedReply(page);
+  await page.getByRole("button", { name: "棋局设置", exact: true }).click();
   await page.locator("#new").click();
   await ready(page);
   const fresh = await exportRecord(page);
@@ -466,7 +475,7 @@ test("real Worker moves once, and delayed computed replies cannot mutate a new g
   assert.ok(await page.evaluate(() => window.__workerTiming.terminated >= 2));
 });
 
-test("real BoardView limits breathing, caches shadows and resumes after interaction or viewport return", { timeout: 90_000 }, async t => {
+test("historical Three BoardView limits breathing, caches shadows and resumes after interaction or viewport return", { timeout: 90_000 }, async t => {
   const page = await session(t, { motion: "no-preference", url: `${origin}/browser/board-fixture.html` });
   await ready(page);
   const budget = await page.evaluate(() => {
@@ -536,7 +545,7 @@ test("real BoardView limits breathing, caches shadows and resumes after interact
   t.diagnostic(JSON.stringify({ framebuffer: budget, idle, shadows, restedLinks, offscreen, restedAfterReturn }));
 });
 
-test("capture retirement removes dead renderer states at its animation deadline without interaction", { timeout: 60_000 }, async t => {
+test("historical Three capture retirement removes dead renderer states at its animation deadline without interaction", { timeout: 60_000 }, async t => {
   const page = await session(t, { motion: "no-preference", url: `${origin}/browser/board-fixture.html` });
   await ready(page);
   const retiring = await page.evaluate(() => {
@@ -613,7 +622,9 @@ test("built subpath loads local SGFs and its real bundled Worker", { timeout: 90
   await ready(page); await review(page);
   assert.ok(Number(await page.locator("#timeline").getAttribute("max")) > 100);
   await page.locator("#play-tab").click();
+  await page.getByRole("button", { name: "棋局设置", exact: true }).click();
   await page.locator("#opponent").selectOption("bot");
+  await page.keyboard.press("Escape");
   const worker = page.waitForEvent("worker");
   await page.locator("#board .intersection").nth(40).click();
   assert.ok((await worker).url().startsWith(`${url}assets/`));

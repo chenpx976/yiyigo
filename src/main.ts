@@ -1,7 +1,9 @@
+import { setupInterface } from "./interface";
+import { gameRecords as records, recordLabel } from "./game-catalog";
 import "./style.css";
 import { Go, analyzeMove, gameFromKifu } from "./engine";
 import type { Kifu } from "./engine";
-import { BoardView } from "./board";
+import { BoardView } from "./pixi/board-view";
 import { coord, groups, localSituation } from "./position";
 import { RecordLoader, restoreSavedGame, serializeSGF } from "./record-io";
 const get = <T extends HTMLElement = HTMLElement>(id: string) => {
@@ -13,27 +15,13 @@ const size = get<HTMLSelectElement>("size"),
   opponent = get<HTMLSelectElement>("opponent"),
   games = get<HTMLSelectElement>("games"),
   timeline = get<HTMLInputElement>("timeline");
-const records = [
-  {
-    file: "cho",
-    title: "赵治勋 × 曹薰铉 · 2015",
-    event: "韩国现代围棋 70 周年纪念赛",
-    path: "2015/08/Cho-Chikun-vs-Cho-Hunhyun-20150726-Commentary-An-Younggil-8p.sgf",
-  },
-  {
-    file: "gu",
-    title: "古力 × 周睿羊 · 2015",
-    event: "第 10 届春兰杯决赛",
-    path: "2015/06/Gu-Li-vs-Zhou-Ruiyang-20150603-Commentary-An-Younggil.sgf",
-  },
-  {
-    file: "lee",
-    title: "李世石 × 陈耀烨 · 2013",
-    event: "三星杯",
-    path: "2015/08/Lee-Sedol-vs-Chen-Yaoye-20131008-Commentary-An-Younggil.sgf",
-  },
-];
-records.forEach((r, i) => games.add(new Option(r.title, String(i))));
+for (const n of [9, 13, 19]) {
+  const group = document.createElement("optgroup");
+  group.label = `${n} 路 · ${records.filter(r => r.n === n).length} 局`;
+  records.forEach((r, i) => { if (r.n === n) group.append(new Option(recordLabel(r), String(i))); });
+  games.append(group);
+}
+games.value = "0";
 let game = new Go(9),
   savedGame = game,
   review = false,
@@ -53,6 +41,8 @@ const msg = (s: string) => {
   get("status").textContent = s + (saveFailed ? " 浏览器存储不可用；可导出 SGF 保存本局。" : "");
 };
 const board = new BoardView(get("board"), activate, inspect);
+get<HTMLInputElement>("tactical-hints").onchange = event => board.setHints((event.target as HTMLInputElement).checked);
+get<HTMLInputElement>("fps-toggle").onchange = event => board.setMonitor((event.target as HTMLInputElement).checked);
 function cancelBot() {
   requestId++;
   worker?.terminate();
@@ -338,10 +328,12 @@ async function loadRecord() {
       game = gameFromKifu(parsed);
       cursor = 0;
       get("game-meta").textContent =
-        `${record.event} · ${parsed.root.DT?.[0] || ""} · ${parsed.root.RE?.[0] || ""}`;
+        `${record.n} 路 · ${record.event} · ${parsed.root.DT?.[0] || ""} · ${parsed.root.RE?.[0] || ""}`;
       get<HTMLAnchorElement>("source").href =
-        `https://github.com/gogameguru/commented-go-games/blob/master/${record.path}`;
+        record.source;
       get("source").hidden = false;
+      get("record-credit").textContent = `${record.credit}。回放采用主线。`;
+      get("record-license").hidden = !record.license;
       timeline.max = String(kifu.moves.length);
       seek(0);
       msg("同样的气、势与连接，在真实对局里自然呈现。");
@@ -424,6 +416,8 @@ get<HTMLInputElement>("import").onchange = async (event) => {
       timeline.max = String(parsed.moves.length);
       get("game-meta").textContent = file.name;
       get("source").hidden = true;
+      get("record-credit").textContent = "用户导入棋谱 · 回放采用主线。";
+      get("record-license").hidden = true;
       seek(0);
       msg("已导入棋谱主线。");
     },
@@ -475,3 +469,5 @@ if (import.meta.hot)
     board.destroy();
     void audio?.close();
   });
+
+setupInterface();

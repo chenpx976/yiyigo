@@ -1,3 +1,179 @@
+# 当前验收：PixiJS 正式首页迁移
+
+日期：2026-11-30。首页直接使用 `src/pixi/board-view.ts` 与 PixiJS WebGL 渲染器，接入棋盘优先布局、完整对弈/AI/存档/棋谱流程。旧 `/dev/pixi.html` 与 `/dev/pixi-compare.html` 跳转首页；原型控制器移除。Three 仅保留内部几何参考，不进入首页运行路径。
+
+## 功能与表现
+
+- 统一棋子/气脉网格、解析圆顶法线；木纹、坐标、星位、最后一手、共用气点、提子预览与打吃/断点/双打吃在正式棋盘显示。
+- 双通道影响复用 `InfluenceTransition`，由低分辨率平滑纹理改变木色；没有三维桌面、棋盒和真实投影阴影。此为 2D 方案，不宣称与 Three 画面像素等价。
+- DOM 落点保留鼠标、键盘与触摸；空点直接落子，棋子点击后保持关注。键盘左右移动不跨行。
+- FPS 开关位于棋局设置；实际提交与 CPU 建模/提交采样，不代表 GPU 时间。静置、隐藏及离屏停绘；销毁移除观察器、回调与所有本地纹理/几何资源。
+- 修复原型着色器 `uColor` 与 Pixi 内置 vec4 uniform 冲突，改为独立 `uSurfaceColor`；软件 WebGL 验收不再产生 GL_INVALID_OPERATION。
+
+## 本轮验证
+
+- `npm run check`：228 项测试、类型检查、生产构建通过。最后的坐标字号及关注保持调整后重新构建通过。
+- `YIYIGO_BROWSER_PREVIEW=1 npm run test:browser`：18 项全部通过，无跳过；含正式首页落子像素、提子/悔棋、存档恢复、SGF 导入导出、异步竞态、AI Worker、生产子路径资源。历史 Three 几何页回归仍单独标识。
+- `npm run test:pixi`：2 项综合场景通过；涵盖四类战术初始局面及实际落子、64 个棋形的全部棋子实际像素、9/19 路、鼠标/键盘/手机触摸、正 FPS 采样与归零、离屏停绘；另验收提子退场清理、快速落子/悔棋最终像素与干净重建完全一致、销毁后无 RAF/上传/绘制。
+- `node --test browser/layout.test.mjs browser/game-catalog.test.mjs`：2 项通过；含 9/13/19 路切换、桌面及 360/390/768px 布局、弹层与焦点返回、旧 Pixi URL 跳转首页。
+- `artifacts/home-pixi-validation.json` 中监控开启后的 1.5 秒静置采样：RAF、draw、upload、timer 计数前后一致，pending RAF 为 0。该结果来自本机 Apple M2 Pro / Chromium Metal，不代表所有手机的帧率或功耗。
+- 实际查看 `artifacts/home-pixi-19.png`、`home-pixi-mobile.png` 与首页回放截图；完整盘面、控制条和提示无遮挡。布局测试同时保存了 atlas/roots/side/rapid 参考截图。
+
+未部署。最终主入口为 `/`，无需进入原型页。
+
+---
+
+# 当前验收：棋盘优先界面
+
+日期：2026-11-30。主页面取消常驻长侧栏与大标题，采用居中棋盘、顶部模式切换、下方紧凑控制条，以及设置/棋谱详情/棋形说明三个原生弹层。增加专注模式。保留原有 DOM 功能标识和规则、渲染实现。
+
+- `npm run check`：228 项测试、类型检查、构建通过；生产 JS 仍有既有的大于 500 kB 提示。最终 CSS 调整后重新构建。
+- `node --test browser/layout.test.mjs`：桌面与 390/360/768px 布局、常用操作首屏可见、无横向溢出、落子/悔棋、新局切换尺寸、回放、专注模式、弹窗来源、Esc 与焦点返回通过。
+- `node --test browser/game-catalog.test.mjs`：主页面与 Pixi 的多尺寸棋谱回归通过。
+- 对现有浏览器套件定向运行 `production GPU|SGF setup|failed storage|real Worker moves`，4 项通过，覆盖落子、存储失败、导入导出、设置弹层新局与 Worker 过期结果隔离。其余用例本轮未重跑；更新测试入口以匹配设置弹层。
+- 实际查看 `artifacts/layout-review.png`、`layout-390-play.png` 和 `layout-check-atlas.png`；保存了桌面、移动端、棋谱详情及 atlas/roots/side/rapid 页面截图。棋盘与操作无遮挡，回放进度可直接使用。
+- 未部署；当前首页仍为既有渲染器，独立 Pixi 页的 UI 本轮未改。
+
+---
+
+# 当前验收：多尺寸名局回响
+
+日期：2026-11-30。棋谱从 3 局扩充至 16 局（9 路 4 局、13 路 4 局、19 路 8 局），共享 `src/game-catalog.ts` 供主页面与 Pixi 原型使用。主页面按路数分组；Pixi 使用中文标题、尺寸及来源信息，新增棋谱从第 0 手开始，原三局保留第 150 手的渲染验证起点。所有 SGF 本地加载，无运行时外部依赖。来源见 `public/games/SOURCES.txt`；原 Go Game Guru 授权与新增无评注记录分开显示。
+
+- `npm run check`：228 项测试、类型检查、生产构建通过。新增测试对 16 局逐手验证，检查路数、手数和元信息，并验证导出重读及完整撤回。生产包仍有既有的 500 kB 大小提示。
+- `npm run test:browser`：17 项通过，1 项生产预览子路径用例因未开启 `YIYIGO_BROWSER_PREVIEW` 按配置跳过；棋谱竞态、导入导出、Worker、资源清理与势场回归均通过。
+- `node --test browser/game-catalog.test.mjs`：主页面 9→13→19 路完整回放与回到起点、许可切换；Pixi 9→13→19→9 路加载、下一手、撤回及 390px 无横向溢出通过。
+- `YIYIGO_BENCH_GPU=metal npm run test:pixi`：战术提示、鼠标/键盘/触摸、64 个棋形、FPS 面板与静置停绘回归通过。
+- 截图：`artifacts/catalog-main-{9,13,19}.png`、`artifacts/catalog-pixi-{9,13,19}.png` 和 `artifacts/catalog-pixi-mobile.png`。实际查看了主页面 13 路终局与 Pixi 手机页，棋盘、来源与操作区布局正常。
+- 未部署。此轮为棋谱内容和入口扩充，主页面仍使用现有渲染器，Pixi 独立页面同步获得全部棋谱。
+
+---
+
+# 当前验收：Pixi FPS 性能面板
+
+日期：2026-11-30。本轮在 `/dev/pixi.html` 右侧提示区底部加入「显示 FPS / 性能监控」开关，默认关闭；手机宽度显示在棋盘下方。使用 [stats.js 官方项目](https://github.com/mrdoob/stats.js) 的 Panel API，本地依赖锁定 0.17.0，无 CDN。检查后未采用 pixi-stats：该版本默认启动持续 RAF，并在 GL 原型层挂钩，不符合本项目按需渲染边界。
+
+FPS 根据实际 `pixi.update` / `pixi.render` 提交采样，CPU MS 包含网格更新和渲染提交，不包含规则/提示分析，也不是 GPU 完成时间。短于 200ms 的活动显示采样中；最后一次提交后单次 300ms 超时切换为「0 FPS · 已停绘」，随后没有计时器轮询。关闭、页面退出会清理图表和待执行超时；隐藏/离屏立即标记停绘。
+
+- `npm run check` 通过：227 项测试、类型检查与构建；生产 JS 哈希仍为 `index-MbnmGbKa.js`，既有大小提示未变。
+- `YIYIGO_BENCH_GPU=metal npm run test:pixi` 通过，新增监控开启、实际过渡时正 FPS 读数、停止后 0 FPS、重复关闭/开启无图表堆积和开启状态下静置无 RAF/draw/upload/timer 增量的检查。沿用战术、64 棋形、键盘/触摸及手机布局回归。
+- 实际查看 [运行面板](artifacts/pixi-fps-active.png)、[停绘面板](artifacts/pixi-fps-idle.png) 和更新的手机宽度截图。面板不覆盖棋盘或操作按钮。截图读数仅证明显示功能，不作为性能基准；监控本身有少量采样与图表开销。
+
+未部署，未添加独立动画循环。以下为此前功能验收记录。
+
+---
+
+# 当前验收：独立 Pixi 棋盘与战术提示
+
+日期：2026-11-30。按用户决定取消原型引擎对比，入口改为 `/dev/pixi.html`，旧对比地址跳转到新页；原型只创建一个 Pixi canvas，不导入 Three 对照渲染器。完整主游戏仍待迁移，本轮没有部署。
+
+## 功能与规则边界
+
+- 打吃：真实正交棋块仅剩一气时常驻琥珀色空心环及淡外缘；共享气点去重，关联的多块棋都可辨认。视觉包围空区不直接判为打吃或死棋。
+- 断点：当前行棋方可合法占据的局部联系路线点，以分叉标记及相关端点提示。排除实连、已通过其他路径接通、占点、禁入、劫禁入及落子后端点已被提掉的情况。仅为局部候选，不声称必然切断或完成战术阅读。
+- 双打吃：复制完整规则状态模拟合法落子，去重真实棋块，只计新进入一气状态的独立对方棋块；无关的既有打吃不参与计数。双环关联受威胁棋块和落子后的最后一气，不保证得子。同点双打吃优先于断点符号，避免提示重叠。
+- 交互：指向预览，点击固定，按钮确认落子；可悔棋、棋谱前后手及重置。方向键选择、Enter 落子、Escape 清除，提供等效 DOM 提示点按钮及文本说明。触摸点击可固定并确认落子。打吃默认常驻，其余按需或由战术开关显示。
+- 计算与渲染分离，预览按局面和交叉点缓存；Graphics 仅在提示/布局改变时重建。原型不持续闪烁或轮询。修复 9 路切到 19 路时 renderer 提前命中旧模型缓存导致漏画的问题。
+
+## 验证
+
+- `npm run check`：227 项单元测试、类型检查及生产构建通过。正式主入口产物仍为 `index-MbnmGbKa.js`，原有 500 kB 提示未变。
+- 8 项新增战术测试覆盖 4 个独立 SGF 案例、共享最后一气、提子/悔棋、双打吃最后气坐标、同块多面接触、无关旧打吃、实连/绕路接通、占点/越界/自杀/劫/终局、黑白互换、四向旋转、角边及视觉包围空区反例。
+- `YIYIGO_BENCH_GPU=metal npm run test:pixi` 通过。隔离 Chromium / Apple M2 Pro：验证旧链接跳转、单画布、琥珀提示的实际像素、4 个战术案例的鼠标预览/落子/悔棋、键盘操作、劫禁入禁用按钮、64 个棋形真实棋子像素、密集真实棋谱、390px 布局、触摸事件和减少动态模式。没有读取个人浏览器资料。
+- 开启密集棋局战术提示后，1.5 秒静置观察的 RAF、WebGL draw/upload、pending 均无增量；记录见 [pixi-tactics-validation.json](artifacts/pixi-tactics-validation.json)。短观察不是功耗或发热结论。
+- 保存并目视检查 [打吃](artifacts/pixi-tactics-atari.png)、[双打吃预览](artifacts/pixi-tactics-double-atari-preview.png)、[断点](artifacts/pixi-tactics-cut-preview.png)、[密集棋局](artifacts/pixi-tactics-dense.png)、[手机宽度](artifacts/pixi-tactics-mobile.png)。棋子与空点可见，标记区分明确；密集列表限制高度滚动，默认不开启全部候选。标记是静态的，不掩盖落点中心。
+- 重新保存并查看 `pixi-tactics-check-*` 主页面、案例总览、根部、侧视和快速反转页。总览 84/84 棋子可见；快速反转页报告残差 0。这是视觉检查，不替代完整主游戏浏览器验收。
+
+## 限制
+
+本轮完成独立原型的战术交互，不包含正式游戏 AI、存档、势场和完整 UI 的 Pixi 迁移。断点是基于局部路线的候选，尚无征子/死活等多手搜索。手机宽度与触摸为 Chromium 模拟，非真实手机性能验收；未重跑 10 分钟整机静置、Safari/Firefox 或全部主游戏浏览器测试。此前根部网格明暗细碎问题仍保留为后续视觉优化项。
+
+---
+
+# 当前验收：Pixi CPU 优化与根部明暗对照
+
+日期：2026-11-30，仅本地，**未部署**。保留正式 Three.js 和冻结旧 Pixi；新旧入口 `/dev/pixi-compare.html?reference=pixi`，默认入口仍对照 Three。旧截图/报告归档在 `artifacts/pixi-baseline-2026-11-29/`。
+
+## 按官方 skill 执行
+
+通过用户指定的 `npx skills add https://github.com/pixijs/pixijs-skills --agent codex --yes` 安装工作区 `pixijs`、`pixijs-3d`。本次为二维原型，使用 `../.agents/skills/pixijs/SKILL.md`：修改前完整阅读 application、ticker、events、scene-mesh、custom-rendering、performance、scene-graphics、core-concepts、scene-container、scene-sprite 及 Mesh/application-options 子页，完成对应静默失败项检查。
+
+采用异步 init、明确只选 WebGL（自定义 shader 仅提供 GLSL）、显式 shader resources/uniform 类型、单一手动渲染入口、复用 Mesh/Geometry、释放独占 GraphicsContext；两套 Pixi 同时存在时不销毁全局共享资源或停止全局 ticker。保留版本锁定及 scheduler/event 解除自身订阅的停绘方案。
+
+## 实现与测量
+
+- 顶点的高度和法线共用一次局部最高表面查询，只为实际最高连接计算导数；连接轮廓、命中、切断和交叉检查共用一次截面计算，避免反复调用相同曲面函数。顶点缓存改为量化数值双层 Map，减少字符串格式化开销。
+- 没有降低画布像素或轮廓精度。新增 64 个案例与全部动作中间帧的冻结版本对照：坐标和三角索引完全一致，高度/法线误差小于 1e-5。
+- 根部光照从插值高度阈值切换为解析棋冠到连接法线的连续径向过渡；过渡范围止于半格以内，避免相邻格交换处出现跳变。黑棋额外高光只作用在棋冠，避免把连接网格误差放大。删除 GPU 不再使用的高度属性上传。
+
+隔离 Chromium / ANGLE Metal / Apple M2 Pro，最终测量与其他回归串行执行。赵治勋第 150 手每轮新建空缓存，再以第 151 手的 21 个连续时刻更新；2 轮预热后保留 7 轮 AB/BA 顺序交替样本。这里的“冷”是网格缓存为空，不含浏览器启动或 JS 首次编译；数据仅为 CPU geometry，不包含规则分析、GPU 提交或完整游戏帧。
+
+| 版本 | 工作负载 | 样本数 | 中位数 | P95 |
+| --- | --- | --- | --- | --- |
+| 旧 Pixi | 冷缓存建模 | 7 | 161.1 ms | 183.0 ms |
+| 旧 Pixi | 连续动态更新 | 147 | 15.9 ms | 18.2 ms |
+| 新 Pixi | 冷缓存建模 | 7 | 84.5 ms | 90.9 ms |
+| 新 Pixi | 连续动态更新 | 147 | 10.2 ms | 11.4 ms |
+
+冷建模中位数降低约 48%，动态更新中位数降低约 36%；动态 P95 仍高于桌面 8 ms 目标。7 个冷样本的 P95 实际接近最大值，不代表大量设备的统计结果。报告含完整样本：[pixi-optimization.json](artifacts/pixi-optimization.json)。
+
+## 验证与剩余限制
+
+- `npm run check`：类型检查、219 项单元测试、生产构建通过。生产 JS 仍为 `index-MbnmGbKa.js`，619.13 kB / gzip 162.02 kB；既有 500 kB 提示未变。
+- `YIYIGO_BENCH_GPU=metal npm run test:pixi` 与 `npm run test:pixi-optimization` 串行通过。覆盖 64 例实际棋子像素、6 组过渡、快速反转精确复原、测量取消和分辨率预算。两套 Pixi 同屏在 1.5 秒静置观察中 RAF/绘制/上传/pending 均无增量；这是短期停绘证据，不能证明整机功耗下降或用户发热已修复。
+- 实际检查 [多根交汇新旧](artifacts/pixi-optimized-crowded-hub.png)、[实连黑棋](artifacts/pixi-optimized-line.png)、[三白交汇](artifacts/pixi-optimized-three-around.png) 与真实棋谱截图。黑棋圆顶层次更明显，根部过渡较平顺，但多根交汇白棋近景仍有细小明暗碎片，连接网格插值仍需继续改进；**不判定最终视觉验收通过**。
+- 本轮重新保存并查看正式主页面、案例总览、根部/侧视、快速反转页截图；原版总览 84/84 棋子可见，快速反转页报告残差 0。未重跑历史 10 分钟整页静置与全部 18 项浏览器验收，不把历史结果当作本轮结果。真机移动端/Safari/Firefox、系统能耗和完整 Pixi 游戏仍未验证。
+
+---
+
+# 当前验收：静置调查与 PixiJS 融合原型
+
+日期：2026-11-29，仅本地，未切换默认引擎或部署。正式入口仍为提交 `3cfb9f5` 的 Three.js 实现，生产 JS 构建哈希仍为 `index-MbnmGbKa.js`。本轮完成完整页面静置探针与独立 2D 融合候选，不代表完整 Pixi 游戏已完成。
+
+## 静置调查：本机未复现持续绘制
+
+隔离 Chromium、ANGLE Metal / Apple M2 Pro、1280×960、正常动态设置，无个人浏览器资料。探针在脚本加载前观察 RAF、WebGL 绘制/上传、计时器与实际运行的 DOM 动画；探针不创建页面侧轮询，等待由 Node 执行。
+
+- 开发完整页面：空盘、赵治勋第 150 手、鼠标停在棋盘上，各等待过渡/呼吸结束后观察 60 秒；绘制、上传和 RAF 均无增量。离屏与返回各观察 5 秒，同样停绘。原始报告：[短场景](artifacts/idle-page-baseline.json)。开发服务器的少量计时器回调与 Vite 环境有关，不能据此称正式页持续动画。
+- 正式构建：前置场景为 1/1/1/5/5 秒，随后第 150 手完整页面连续静置 **600 秒**。RAF 545→545、WebGL 绘制 24257→24257、上传 843→843、计时器 0→0、待执行 RAF 0、活跃 DOM 动画 0。CDP 的 ScriptDuration 增量为 0 秒，TaskDuration 增量约 0.0644 秒，JSHeapUsedSize 增量 8412 字节（包括探针快照开销）。这是页面指标，不是系统 GPU 功耗或整机温度。原始报告：[正式构建长观察](artifacts/idle-page-production-soak.json)。
+- 结论：**本机未复现静置持续工作，未确认用户设备发热的根因，也不声称已经修复发热。** 真实手机、Safari/Firefox、浏览器扩展环境、后台标签页长观察与系统能耗尚未测。离屏测试不能替代后台标签页测试。
+
+## Pixi 原型实现与新的停绘风险
+
+入口 `/dev/pixi-compare.html`；PixiJS 锁定 8.23.0，仅开发页引用。复用规则、连接展示、生命值、切断和过渡状态；CPU 按格分块裁剪轮廓、同色并集、三角剖分，最高表面包络统一产生高度/法线，黑白分开提交。未变化的分块复用网格，固定棋身在片元中用一次棋格纹理查询恢复解析圆顶明暗；连接不做片元遍历或射线步进。
+
+首次全局并集尝试在密集棋局建模约 336 ms，因此改为局部分块。又发现实连的无关选择字段误触发缓存失效，修正后第 151 手中间帧从重建 124 块降为 13 块；有专门回归测试。缓存仍需比较候选和合并输出缓冲，尚未做到按块独立 GPU 子区上传。
+
+检查 Pixi 8.23.0 实现发现：`autoStart:false` 之外，默认事件系统和 SchedulerSystem 仍订阅 `Ticker.system`。原型由 DOM 控件交互，因此断开自身事件目标、关闭周期 GC 并解除自身 scheduler 订阅；资源清理只在实际绘制时按需调用，不停止全局 ticker，也不影响其他订阅者。依赖版本固定；升级须重跑系统级停绘测试。
+
+原型停绘检查不仅比较 renderer 计数，也观察全局 RAF 与 WebGL：1.2 秒观察中 RAF 77→77、绘制 363→363、上传 1147→1147、计时器 0→0、pending 0。该结果是短期原型检查，不等于 Pixi 已通过 10 分钟/真机功耗验收。
+
+## 硬件对比：绘制更轻，CPU 更新仍是限制
+
+640×640，Metal / M2 Pro，同局面与采样时刻，双方均关闭呼吸，保留相同棋线/背景范围；材质方案不同。不含正式游戏的棋桌、势场、投射阴影、提示和规则分析。每次一侧串行，AB/BA 交替，8 轮预热后每侧 40 样本。本轮是一轮采样，不是三轮稳定性证明。
+
+| 负载 | 后端 | CPU 缓存更新中位 / P95 | 提交＋同步完成中位 / P95 |
+| --- | --- | --- | --- |
+| 小跳填子终态 | Three | 0.0 / 0.1 ms | 1.8 / 3.0 ms |
+| 小跳填子终态 | Pixi | 0.1 / 0.2 ms | 1.2 / 2.4 ms |
+| 赵治勋第 150 手 | Three | 0.1 / 0.2 ms | 7.1 / 9.3 ms |
+| 赵治勋第 150 手 | Pixi | 0.8 / 2.6 ms | 1.1 / 1.5 ms |
+
+同步完成含 `finish`、单像素回读及浏览器进程同步，**不是纯 GPU 时间或完整游戏 FPS**。表格是已经缓存的稳定几何，不能代替动态成本：同轮第 150 手首次 Pixi 建模 **151.7 ms**、210 块、90988 三角形；第 151 手 0.35 秒帧 **21.1 ms**、13 块、93856 三角形。这两项为单次观察，不是 P95。全盘冷建模和动态 CPU 成本尚未达到方案的桌面 8 ms 目标，不能据绘制数据切换默认引擎。数据：[原始报告](artifacts/pixi-validation.json)。
+
+## 画面与验证范围
+
+- 64/64 SGF 初始局面的实际 Pixi 棋子中心像素均可见；6 组有动作案例保存 0.12/0.35/1.0 秒帧状态，含切断、虚转实、提子、劫和小飞通路封断。一次快速反转后的 Pixi 截图与稳定终态 PNG 完全一致；测量取消不保留半成品，尺寸变化使报告失效，自动分辨率不超过像素预算。
+- 6 项新增网格回归覆盖全部 64 例及其棋谱动作的 5 个时间采样、有限顶点/法线/索引、重复边不膨胀、孤子面积、分块与整体并集面积一致、未变分块复用及实连无关元数据。它们不证明所有画面达到视觉要求。
+- 实际查看 [全盘对比](artifacts/pixi-full-board.png)、[多根交汇](artifacts/pixi-crowded-hub.png)、[提子中间帧](artifacts/pixi-transition-captured-thread.png)。圆形棋子、实虚体量、同色轮廓连续和主要空点留白仍在；Pixi 黑棋比参考更平，白棋部分连接根部近景仍有三角网格明暗痕迹。**视觉仍是待改进的候选，不判定融合质量最终通过。**
+- 同时查看原版 [案例总览](artifacts/pixi-reference-atlas.png)（84/84 棋子）、[根部](artifacts/pixi-reference-roots.png)、[侧视](artifacts/pixi-reference-side.png)、[快速反转](artifacts/pixi-reference-rapid.png)（页面报告复原、残差 0）、[正式第 150 手](artifacts/pixi-reference-main.png)。生产入口保留。
+- `npm run check`：类型检查、218 项单元测试、生产构建通过。主 JS 619.13 kB / gzip 162.02 kB，既有 500 kB 提示仍在；本轮 Pixi 依赖不进入生产入口。
+- `YIYIGO_BENCH_GPU=metal npm run test:pixi` 通过；完整页面分钟场景与正式构建 10 分钟静置命令通过。未将此前 18 项浏览器验收的通过记录冒充本轮重跑。
+
+下一阶段首先降低冷建模/动态重建成本、消除根部明暗痕迹，再接入完整势场/提示/交互并验证真机。P1 生产契约抽离、P3 完整 Pixi 游戏和 P4 默认切换尚未完成，未修改存档格式或部署线上。
+
+---
+
 # 当前验收：正俯视曲面直接求交与清晰度
 
 日期：2026-11-27，仅本地。本轮保留 Three.js，不迁移游戏引擎；以下记录覆盖历史验收中的生产算法描述。

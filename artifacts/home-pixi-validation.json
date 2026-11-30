@@ -1,0 +1,293 @@
+{
+  "tactics": [
+    "atari",
+    "double-atari",
+    "cut",
+    "shared-liberty"
+  ],
+  "corpus": [
+    {
+      "id": "center",
+      "stones": 1
+    },
+    {
+      "id": "center-swap",
+      "stones": 1
+    },
+    {
+      "id": "corner",
+      "stones": 1
+    },
+    {
+      "id": "corner-swap",
+      "stones": 1
+    },
+    {
+      "id": "edge",
+      "stones": 1
+    },
+    {
+      "id": "edge-swap",
+      "stones": 1
+    },
+    {
+      "id": "line",
+      "stones": 3
+    },
+    {
+      "id": "line-swap",
+      "stones": 3
+    },
+    {
+      "id": "elbow",
+      "stones": 3
+    },
+    {
+      "id": "elbow-swap",
+      "stones": 3
+    },
+    {
+      "id": "tee",
+      "stones": 4
+    },
+    {
+      "id": "tee-swap",
+      "stones": 4
+    },
+    {
+      "id": "cross",
+      "stones": 5
+    },
+    {
+      "id": "cross-swap",
+      "stones": 5
+    },
+    {
+      "id": "eye-ring",
+      "stones": 8
+    },
+    {
+      "id": "eye-ring-swap",
+      "stones": 8
+    },
+    {
+      "id": "two-eyes",
+      "stones": 13
+    },
+    {
+      "id": "two-eyes-swap",
+      "stones": 13
+    },
+    {
+      "id": "diagonal",
+      "stones": 2
+    },
+    {
+      "id": "diagonal-swap",
+      "stones": 2
+    },
+    {
+      "id": "diagonal-threat",
+      "stones": 3
+    },
+    {
+      "id": "diagonal-threat-swap",
+      "stones": 3
+    },
+    {
+      "id": "diagonal-cut",
+      "stones": 4
+    },
+    {
+      "id": "diagonal-cut-swap",
+      "stones": 4
+    },
+    {
+      "id": "small-jump",
+      "stones": 2
+    },
+    {
+      "id": "small-jump-swap",
+      "stones": 2
+    },
+    {
+      "id": "large-jump",
+      "stones": 2
+    },
+    {
+      "id": "large-jump-swap",
+      "stones": 2
+    },
+    {
+      "id": "jump-cut",
+      "stones": 2
+    },
+    {
+      "id": "jump-cut-swap",
+      "stones": 2
+    },
+    {
+      "id": "jump-merge",
+      "stones": 2
+    },
+    {
+      "id": "jump-merge-swap",
+      "stones": 2
+    },
+    {
+      "id": "atari",
+      "stones": 4
+    },
+    {
+      "id": "atari-swap",
+      "stones": 4
+    },
+    {
+      "id": "capture",
+      "stones": 7
+    },
+    {
+      "id": "capture-swap",
+      "stones": 7
+    },
+    {
+      "id": "captured-thread",
+      "stones": 5
+    },
+    {
+      "id": "captured-thread-swap",
+      "stones": 5
+    },
+    {
+      "id": "ko",
+      "stones": 7
+    },
+    {
+      "id": "ko-swap",
+      "stones": 7
+    },
+    {
+      "id": "suicide",
+      "stones": 4
+    },
+    {
+      "id": "suicide-swap",
+      "stones": 4
+    },
+    {
+      "id": "opponents",
+      "stones": 2
+    },
+    {
+      "id": "opponents-swap",
+      "stones": 2
+    },
+    {
+      "id": "three-around",
+      "stones": 3
+    },
+    {
+      "id": "three-around-swap",
+      "stones": 3
+    },
+    {
+      "id": "four-around",
+      "stones": 4
+    },
+    {
+      "id": "four-around-swap",
+      "stones": 4
+    },
+    {
+      "id": "edge-jump",
+      "stones": 2
+    },
+    {
+      "id": "edge-jump-swap",
+      "stones": 2
+    },
+    {
+      "id": "user-nine",
+      "stones": 15
+    },
+    {
+      "id": "user-nine-swap",
+      "stones": 15
+    },
+    {
+      "id": "route-reveal",
+      "stones": 3
+    },
+    {
+      "id": "route-reveal-swap",
+      "stones": 3
+    },
+    {
+      "id": "crowded-hub",
+      "stones": 8
+    },
+    {
+      "id": "crowded-hub-swap",
+      "stones": 8
+    },
+    {
+      "id": "opposed-crossing",
+      "stones": 4
+    },
+    {
+      "id": "opposed-crossing-swap",
+      "stones": 4
+    },
+    {
+      "id": "knight",
+      "stones": 2
+    },
+    {
+      "id": "knight-intrusion",
+      "stones": 3
+    },
+    {
+      "id": "knight-local-block",
+      "stones": 3
+    },
+    {
+      "id": "knight-swap",
+      "stones": 2
+    },
+    {
+      "id": "knight-intrusion-swap",
+      "stones": 3
+    },
+    {
+      "id": "knight-local-block-swap",
+      "stones": 3
+    }
+  ],
+  "errors": [],
+  "idle": {
+    "before": {
+      "raf": 62,
+      "draw": 385,
+      "upload": 916,
+      "timer": 2,
+      "gpu": {
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+      },
+      "pending": 0,
+      "animations": 0
+    },
+    "after": {
+      "raf": 62,
+      "draw": 385,
+      "upload": 916,
+      "timer": 2,
+      "gpu": {
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+      },
+      "pending": 0,
+      "animations": 0
+    }
+  }
+}

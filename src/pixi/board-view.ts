@@ -1,0 +1,172 @@
+import { Go, type Cell } from '../engine';
+import { coord } from '../position';
+import { surfaceModel, type SurfaceModel } from '../surface-model';
+import { analyzeConnections, type ConnectionState } from '../connection-state';
+import type { SurfaceTransition } from '../surface-transition';
+import { atariGroups, cutCandidates, previewMove, type MoveHint } from '../tactical-hints';
+import { InfluenceTransition } from '../influence-transition';
+import { PixiBoardRenderer } from './pixi-board-renderer';
+import { PixiPerformance } from './pixi-performance';
+
+/** DOM hit targets preserve keyboard/accessibility; Pixi owns every painted layer. */
+export class BoardView {
+  private renderer = new PixiBoardRenderer();
+  private game = new Go(9);
+  private previous: Cell[] = [];
+  private key = '';
+  private selected = -1;
+  private pinned = -1;
+  private focusIndex = 0;
+  private interactive = true;
+  private showAll = false;
+  private connections = new Map<string, ConnectionState>();
+  private surfaces = new Map<string, SurfaceTransition>();
+  private analysis = analyzeConnections(this.game);
+  private model!: SurfaceModel;
+  private influence = new InfluenceTransition();
+  private atari = atariGroups(this.game);
+  private cuts = cutCandidates(this.game);
+  private previews = new Map<number, MoveHint>();
+  private doubles: number[] | null = null;
+  private time = 0;
+  private deadline = 0;
+  private frame = 0;
+  private lastFrame = 0;
+  private disposed = false;
+  private ready = false;
+  private visible = true;
+  private size = 0;
+  private reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  private hits = document.createElement('div');
+  private buttons: HTMLButtonElement[] = [];
+  private resizeObserver!: ResizeObserver;
+  private intersectionObserver!: IntersectionObserver;
+  private monitor = new PixiPerformance(document.getElementById('fps-panels')!, document.getElementById('fps-reading')!);
+  constructor(private host: HTMLElement, private onPlay: (i:number)=>void, private onInspect:(i:number)=>void) {}
+  async init() {
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden','true');
+    this.host.append(canvas);
+    try { await this.renderer.init(canvas); }
+    catch(error) { canvas.remove(); throw error; }
+    if(this.disposed){this.renderer.dispose();canvas.remove();return;}
+    this.ready = true;
+    this.hits.className = 'board-hits';
+    this.hits.setAttribute('role','group');this.hits.setAttribute('aria-label','围棋棋盘');
+    this.host.append(this.hits);
+    this.resizeObserver = new ResizeObserver(()=>this.resize());this.resizeObserver.observe(this.host);
+    this.intersectionObserver = new IntersectionObserver(entries=>{this.visible=entries[0].isIntersecting;this.visibility();});this.intersectionObserver.observe(this.host);
+    document.addEventListener('visibilitychange',this.visibility);
+    this.reduced.addEventListener('change',this.motion);
+    this.host.dataset.renderer='pixi-webgl';
+  }
+  private motion = () => {this.time=this.deadline;this.render(this.game,this.selected,false,this.interactive);};
+  private visibility = () => {
+    cancelAnimationFrame(this.frame);this.frame=0;this.lastFrame=0;this.monitor.rest();
+    if(!document.hidden&&this.visible&&this.ready){this.time=this.deadline;this.rebuild(false,'sample');this.draw();}
+  };
+  private resize() {
+    if(!this.ready||this.disposed)return;
+    const width=this.host.clientWidth;
+    const size=Math.max(1,Math.min(1224,Math.round(width*Math.min(devicePixelRatio||1,1.5))));
+    if(size===this.size)return;
+    this.size=size;this.renderer.setSize(size);this.host.dataset.renderScale=(size/Math.max(1,width)).toFixed(2);this.draw();
+  }
+  render(game:Go, selected:number, animate=false, interactive=true) {
+    if(!this.ready||this.disposed)return;
+    const key=`${game.n}:${game.turn}:${game.board.join('')}`;
+    const resized=game.n!==this.game.n;
+    const changed=key!==this.key;
+    const previous=this.previous;
+    this.game=game;this.selected=selected;this.pinned=selected;this.interactive=interactive;
+    if(resized){this.connections.clear();this.surfaces.clear();}
+    const moving=changed&&animate&&!resized&&!this.reduced.matches;
+    if(changed){
+      this.analysis=analyzeConnections(game);this.atari=atariGroups(game);this.cuts=cutCandidates(game);
+      this.previews.clear();this.doubles=null;
+    }
+    this.influence.update(game,this.time,moving);
+    if(!moving&&changed)this.time=this.deadline;
+    this.model=surfaceModel(game,selected,previous,moving,this.time,!this.reduced.matches,this.connections,this.surfaces,
+      changed?(moving?'retarget':'reset'):'sample',this.analysis);
+    if(moving)this.deadline=this.time+.72;
+    else if(changed)this.deadline=this.time;
+    this.previous=game.board.slice();this.key=key;
+    this.renderer.setView(game.n,[(game.n-1)/2,(game.n-1)/2],game.n+1);
+    this.buildHits();this.paintHints();this.resize();this.draw();
+    this.host.dataset.stoneCount=String(game.board.filter(Boolean).length);
+  }
+  private rebuild(animate:boolean,mode:'sample'|'reset') {
+    this.model=surfaceModel(this.game,this.selected,this.previous,animate,this.time,!this.reduced.matches,this.connections,this.surfaces,mode,this.analysis);
+  }
+  private hint(i:number) {
+    let result=this.previews.get(i);if(!result){result=previewMove(this.game,i,this.cuts);this.previews.set(i,result);}return result;
+  }
+  setHints(value:boolean){this.showAll=value;if(this.ready){this.paintHints();this.draw();}}
+  setMonitor(value:boolean){this.monitor.setEnabled(value);}
+  private paintHints() {
+    if(this.showAll&&this.doubles===null){this.doubles=[];for(let i=0;i<this.game.board.length;i++)if(!this.game.board[i]&&this.hint(i).doubleAtari)this.doubles.push(i);}
+    const preview=this.interactive&&this.selected>=0&&!this.game.board[this.selected]?this.hint(this.selected):null;
+    this.renderer.setHints({game:this.game,atari:this.atari,cuts:this.cuts,preview,selected:this.selected,showAll:this.showAll,doubles:this.doubles??[]});
+    this.host.dataset.atari=String(this.atari.length);
+    this.host.dataset.doubleAtari=String(preview?.doubleAtari??false);
+    this.host.dataset.cuts=String(this.cuts.length);
+  }
+  private focus(i:number) {
+    if(i===this.selected)return;
+    this.selected=i;this.rebuild(false,'sample');this.paintHints();this.draw();
+  }
+  private draw() {
+    if(!this.model||!this.ready||this.disposed||document.hidden||!this.visible)return;
+    const start=performance.now();
+    this.renderer.setInfluence(this.influence,this.time);
+    this.renderer.update(this.model,this.time);this.renderer.render();
+    this.monitor.record(start,performance.now());this.host.dataset.draws=String(this.renderer.draws);
+    this.host.dataset.buildMs=this.renderer.buildMs.toFixed(2);
+    if(this.time<this.deadline&&!this.reduced.matches&&!this.frame)this.frame=requestAnimationFrame(this.tick);
+  }
+  private tick = (now:number) => {
+    this.frame=0;if(this.disposed||document.hidden||!this.visible)return;
+    if(this.lastFrame&&now-this.lastFrame<1000/30){this.frame=requestAnimationFrame(this.tick);return;}
+    const dt=this.lastFrame?Math.min(.1,(now-this.lastFrame)/1000):1/30;this.lastFrame=now;
+    this.time=Math.min(this.deadline,this.time+dt);
+    if(this.time>=this.deadline){this.lastFrame=0;this.rebuild(false,'sample');}
+    this.draw();
+  };
+  private buildHits() {
+    const n=this.game.n,span=n+1;
+    if(this.buttons.length!==n*n){
+      this.hits.replaceChildren();this.buttons=[];this.focusIndex=0;
+      for(let i=0;i<n*n;i++){
+        const button=document.createElement('button');button.type='button';button.className='intersection';
+        button.onclick=()=>this.onPlay(i);
+        button.onpointerenter=e=>{if(e.pointerType==='mouse'){this.focus(i);this.onInspect(i);}};
+        button.onpointerleave=e=>{if(e.pointerType==='mouse'&&!(e.relatedTarget instanceof Node&&this.hits.contains(e.relatedTarget)))this.focus(this.pinned);};
+        button.onfocus=()=>{this.focusIndex=i;this.buttons.forEach((b,j)=>b.tabIndex=j===i?0:-1);this.focus(i);this.onInspect(i);};
+        button.onkeydown=e=>{
+          if(e.key==='Escape'){this.pinned=-1;this.focus(-1);return;}
+          const x=i%n,y=Math.floor(i/n);let next=i;
+          if(e.key==='ArrowLeft')next=y*n+Math.max(0,x-1);
+          else if(e.key==='ArrowRight')next=y*n+Math.min(n-1,x+1);
+          else if(e.key==='ArrowUp')next=Math.max(0,y-1)*n+x;
+          else if(e.key==='ArrowDown')next=Math.min(n-1,y+1)*n+x;
+          else return;
+          e.preventDefault();this.buttons[next].focus();
+        };
+        this.buttons.push(button);this.hits.append(button);
+      }
+    }
+    this.buttons.forEach((button,i)=>{
+      Object.assign(button.style,{left:`${(i%n+.5)/span*100}%`,top:`${(Math.floor(i/n)+.5)/span*100}%`,width:`${100/span}%`,height:`${100/span}%`});
+      button.tabIndex=i===this.focusIndex?0:-1;
+      button.setAttribute('aria-label',`${coord(i,n)} ${this.game.board[i]===1?'黑棋':this.game.board[i]===2?'白棋':'空点'}`);
+    });
+  }
+  destroy() {
+    if(this.disposed)return;this.disposed=true;cancelAnimationFrame(this.frame);this.frame=0;
+    this.resizeObserver?.disconnect();this.intersectionObserver?.disconnect();
+    document.removeEventListener('visibilitychange',this.visibility);this.reduced.removeEventListener('change',this.motion);
+    this.monitor.dispose();this.hits.remove();if(this.ready){this.renderer.dispose();}
+    this.connections.clear();this.surfaces.clear();this.previews.clear();
+  }
+}
