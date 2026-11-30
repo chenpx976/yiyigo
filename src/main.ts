@@ -1,3 +1,4 @@
+import { eyeLessons, eyeLessonPosition } from "./eye-lessons";
 import { setupInterface } from "./interface";
 import { gameRecords as records, recordLabel } from "./game-catalog";
 import "./style.css";
@@ -28,6 +29,7 @@ let game = new Go(9),
   kifu: Kifu | null = null,
   cursor = 0,
   selected = -1;
+let lessonReturn:{game:Go;review:boolean;kifu:Kifu|null;cursor:number;selected:number;status:string}|null=null;
 let auto: ReturnType<typeof setInterval> | null = null,
   worker: Worker | null = null,
   requestId = 0,
@@ -41,6 +43,7 @@ const msg = (s: string) => {
   get("status").textContent = s + (saveFailed ? " 浏览器存储不可用；可导出 SGF 保存本局。" : "");
 };
 const board = new BoardView(get("board"), activate, inspect);
+get("eye-demo").onclick=()=>board.demonstrateEye();
 get<HTMLInputElement>("eye-hints").onchange = event => board.setEyes((event.target as HTMLInputElement).checked);
 get<HTMLInputElement>("tactical-hints").onchange = event => board.setHints((event.target as HTMLInputElement).checked);
 get<HTMLInputElement>("fps-toggle").onchange = event => board.setMonitor((event.target as HTMLInputElement).checked);
@@ -139,11 +142,11 @@ function update(animate = false) {
       : "白棋落子";
   get("turn-stone").className = `stone ${game.turn === 1 ? "black" : "white"}`;
   get("move").textContent =
-    `第 ${game.history.length + 1} 手 · ${review ? "真实棋谱回放" : opponent.value === "bot" ? "局部策略陪练" : "同屏双人对弈"}`;
+    `第 ${game.history.length + 1} 手 · ${lessonReturn ? "做活教学示例" : review ? "真实棋谱回放" : opponent.value === "bot" ? "局部策略陪练" : "同屏双人对弈"}`;
   get("cap-b").textContent = String(game.captures[1]);
   get("cap-w").textContent = String(game.captures[2]);
   get("board-label").textContent =
-    `${game.n} 路 · ${review ? "名局回响" : "一方天地"}`;
+    `${game.n} 路 · ${lessonReturn ? "做活教学示例" : review ? "名局回响" : "一方天地"}`;
   get<HTMLButtonElement>("undo").disabled = !game.history.length;
   get<HTMLButtonElement>("pass").disabled =
     game.ended || (!review && opponent.value === "bot" && game.turn === 2);
@@ -178,7 +181,7 @@ function activate(i: number) {
     return;
   }
   if (review) {
-    msg("正在回看名局；切回自由对弈可继续你的棋局。");
+    msg(lessonReturn?"教学示例不会落子；点击演示关键一手查看分眼。":"正在回看名局；切回自由对弈可继续你的棋局。");
     return;
   }
   if (worker || (opponent.value === "bot" && game.turn === 2)) return;
@@ -266,19 +269,47 @@ function scheduleBot() {
   });
 }
 function syncMode() {
+  get("eye-lesson-banner").hidden=!lessonReturn;
+  document.querySelector<HTMLElement>('.review-top')!.hidden=!!lessonReturn;
+  document.querySelector<HTMLElement>('.review-transport')!.hidden=!!lessonReturn;
   get("play-panel").hidden = review;
   get("review-panel").hidden = !review;
-  for (const [id, active] of [["play-tab", !review], ["review-tab", review]] as const) {
+  for (const [id, active] of [["play-tab", !review&&!lessonReturn], ["review-tab", review&&!lessonReturn]] as const) {
     get(id).classList.toggle("active", active);
     get(id).setAttribute("aria-pressed", String(active));
   }
 }
+function closeLesson() {
+  if(!lessonReturn)return;
+  const previous=lessonReturn;lessonReturn=null;
+  game=previous.game;review=previous.review;kifu=previous.kifu;cursor=previous.cursor;selected=previous.selected;
+  syncMode();update();msg(previous.status);scheduleBot();
+  if(review&&!kifu)void loadRecord();
+}
+get("eye-lesson-exit").onclick=closeLesson;
+document.querySelectorAll<HTMLButtonElement>('[data-eye-lesson]').forEach(button=>{
+  button.onclick=()=>{
+    const index=Number(button.dataset.eyeLesson),lesson=eyeLessons[index],position=eyeLessonPosition(index);
+    cancelBot();recordLoader.cancel();stop();
+    if(!lessonReturn)lessonReturn={game,review,kifu,cursor,selected,status:statusText};
+    if(!review)savedGame=game;
+    review=true;kifu=null;cursor=0;game=position.game;selected=position.selected;
+    get("eye-lesson-title").textContent=`${lesson.name} · 做活教学示例`;
+    get("eye-lesson-note").textContent=lesson.note;
+    get<HTMLInputElement>("eye-hints").checked=true;board.setEyes(true);
+    syncMode();update();
+    msg('教学示例：点击“演示关键一手”查看分眼；回到原局可继续对弈或回放。');
+    get<HTMLDialogElement>("insight-dialog").close();
+    get("eye-demo").focus();
+  };
+});
 function newGame() {
   const current = review ? savedGame : game;
   if ((current.history.length || current.board.some(Boolean)) && !confirm("开始新局会清空当前自由对局，是否继续？")) return;
   cancelBot();
   recordLoader.cancel();
   stop();
+  lessonReturn=null;
   review = false;
   kifu = null;
   cursor = 0;
@@ -360,6 +391,7 @@ async function loadRecord() {
   );
 }
 get("review-tab").onclick = () => {
+  if(lessonReturn)closeLesson();
   if (review) return;
   cancelBot();
   savedGame = game;
@@ -373,6 +405,7 @@ get("review-tab").onclick = () => {
   void loadRecord();
 };
 get("play-tab").onclick = () => {
+  if(lessonReturn)closeLesson();
   if (!review) return;
   recordLoader.cancel();
   stop();

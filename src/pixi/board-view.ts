@@ -21,6 +21,7 @@ export class BoardView {
   private interactive = true;
   private showAll = false;
   private showEyes = true;
+  private eyeDemo:EyeAnalysis|null = null;
   private eyeCache = new Map<number, EyeAnalysis|null>();
   private connections = new Map<string, ConnectionState>();
   private surfaces = new Map<string, SurfaceTransition>();
@@ -81,6 +82,7 @@ export class BoardView {
     const resized=game.n!==this.game.n;
     const changed=key!==this.key;
     const previous=this.previous;
+    this.eyeDemo=null;
     this.game=game;this.selected=selected;this.pinned=selected;this.interactive=interactive;
     if(resized){this.connections.clear();this.surfaces.clear();}
     const moving=changed&&animate&&!resized&&!this.reduced.matches;
@@ -105,7 +107,13 @@ export class BoardView {
   private hint(i:number) {
     let result=this.previews.get(i);if(!result){result=previewMove(this.game,i,this.cuts);this.previews.set(i,result);}return result;
   }
-  setEyes(value:boolean){this.showEyes=value;if(this.ready){this.paintHints();this.draw();}}
+  setEyes(value:boolean){this.eyeDemo=null;this.showEyes=value;if(this.ready){this.paintHints();this.draw();}}
+  demonstrateEye() {
+    if(!this.ready||this.disposed)return;
+    const eyes=this.eyeCache.get(this.selected);
+    this.eyeDemo=this.eyeDemo?null:eyes?.candidates.length?eyes:null;
+    this.paintHints();this.draw();
+  }
   setHints(value:boolean){this.showAll=value;if(this.ready){this.paintHints();this.draw();}}
   setMonitor(value:boolean){this.monitor.setEnabled(value);}
   private paintHints() {
@@ -122,12 +130,19 @@ export class BoardView {
       }
       eyes=this.eyeCache.get(this.selected)??null;
     }
+    if(this.eyeDemo)eyes=this.eyeDemo;
+    const demo=this.eyeDemo?.candidates[0];
+    const toggle=document.getElementById('eye-demo') as HTMLButtonElement|null;
+    if(toggle){toggle.hidden=!eyes?.candidates.length;toggle.textContent=demo?'收起演示':'演示关键一手';toggle.setAttribute('aria-pressed',String(!!demo));}
+    const caption=document.getElementById('eye-demo-caption');
+    if(caption){caption.hidden=!demo;caption.textContent=demo&&eyes?`演示 · 假设${eyes.color===1?'黑':'白'}先在 ${coord(demo.point,this.game.n)} 补棋，形成 ${demo.eyes.length} 个安全眼区。虚线棋子未落入实局。`:'';}
+    this.host.dataset.eyeDemo=String(demo?.point??-1);
     const description=document.getElementById('eye-description');
     if(description)description.textContent=eyes?eyes.note:'选中棋块或封闭空点，查看眼区与分眼候选。';
     this.host.dataset.eyeRegions=String(eyes?.regions.length??0);
     this.host.dataset.eyeCandidates=String(eyes?.candidates.length??0);
     this.host.dataset.twoEyes=String(eyes?.alive??false);
-    this.renderer.setHints({eyes,game:this.game,atari:this.atari,cuts:this.cuts,preview,selected:this.selected,showAll:this.showAll,doubles:this.doubles??[]});
+    this.renderer.setHints({eyes,eyeDemo:demo?.point,game:this.game,atari:this.atari,cuts:this.cuts,preview,selected:this.selected,showAll:this.showAll,doubles:this.doubles??[]});
     this.host.dataset.atari=String(this.atari.length);
     this.host.dataset.doubleAtari=String(preview?.doubleAtari??false);
     this.host.dataset.cuts=String(this.cuts.length);
@@ -159,12 +174,12 @@ export class BoardView {
       this.hits.replaceChildren();this.buttons=[];this.focusIndex=0;
       for(let i=0;i<n*n;i++){
         const button=document.createElement('button');button.type='button';button.className='intersection';
-        button.onclick=()=>this.onPlay(i);
+        button.onclick=()=>{this.eyeDemo=null;this.onPlay(i);this.paintHints();this.draw();};
         button.onpointerenter=e=>{if(e.pointerType==='mouse'){this.focus(i);this.onInspect(i);}};
         button.onpointerleave=e=>{if(e.pointerType==='mouse'&&!(e.relatedTarget instanceof Node&&this.hits.contains(e.relatedTarget)))this.focus(this.pinned);};
         button.onfocus=()=>{this.focusIndex=i;this.buttons.forEach((b,j)=>b.tabIndex=j===i?0:-1);this.focus(i);this.onInspect(i);};
         button.onkeydown=e=>{
-          if(e.key==='Escape'){this.pinned=-1;this.focus(-1);return;}
+          if(e.key==='Escape'){this.eyeDemo=null;this.pinned=-1;this.focus(-1);return;}
           const x=i%n,y=Math.floor(i/n);let next=i;
           if(e.key==='ArrowLeft')next=y*n+Math.max(0,x-1);
           else if(e.key==='ArrowRight')next=y*n+Math.min(n-1,x+1);

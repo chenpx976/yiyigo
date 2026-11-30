@@ -12,3 +12,5 @@ body.focus-mode .board-wrap{width:min(calc(100vw - 24px),calc(100svh - 210px))}
 #fps-panels{display:flex;gap:10px;margin-top:10px}#fps-panels canvas{width:100px;height:60px}#fps-reading{font-size:11px;margin:6px}
 @media(max-width:640px){.board-wrap,body.focus-mode .board-wrap{width:calc(100vw - 24px)}}
 @media(max-height:600px) and (min-width:641px){.board-wrap{width:min(65vw,600px)}}
+
+.eye-demo-bar{width:min(100% - 32px,800px);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:8px 0}.eye-demo-bar p{font-size:13px;max-width:32rem;margin:0;color:#c5d4c4}.eye-lessons{display:flex;gap:8px}.eye-lessons button{flex:1}#eye-lesson-banner{padding:8px 0}#eye-lesson-note{font-size:13px;line-height:1.6;margin:6px 0}#eye-demo{border-color:#a99153;color:#ead79f}

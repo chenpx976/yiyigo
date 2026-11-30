@@ -35,20 +35,34 @@ function signature(points:number[][]):string {
 const patterns:[string,number[][]][]=[
   ['单点眼位',[[0,0]]],['直二',[[0,0],[1,0]]],['直三',[[0,0],[1,0],[2,0]]],['曲三',[[0,0],[1,0],[1,1]]],
   ['直四',[[0,0],[1,0],[2,0],[3,0]]],['曲四',[[0,0],[1,0],[2,0],[2,1]]],['丁四',[[0,0],[1,0],[2,0],[1,1]]],['方四',[[0,0],[1,0],[0,1],[1,1]]],
+  ['花五',[[1,0],[0,1],[1,1],[2,1],[1,2]]],
+  ['刀五',[[0,0],[1,0],[0,1],[1,1],[0,2]]],
+  ['花六',[[1,0],[0,1],[1,1],[2,1],[1,2],[2,2]]],
 ];
 const shapes=new Map(patterns.map(([name,p])=>[signature(p),name]));
 export function eyeShape(points:number[],n:number):string|null {
-  return points.length<=4?shapes.get(signature(points.map(p=>[p%n,Math.floor(p/n)])))??null:null;
+  return points.length<=6?shapes.get(signature(points.map(p=>[p%n,Math.floor(p/n)])))??null:null;
 }
-/** Conservative sufficient condition: two disjoint regions vital to one real chain.
- * Every point in either region must already be a liberty of that same chain.
- * No enemy stones or separate supporting chains are allowed inside/on the boundary.
- * This deliberately leaves many living shapes unclassified; failure is never death.
+/** Conservative pass-alive fixed point (empty regions only).
+ * A region survives only while ALL its boundary chains survive. Each chain
+ * must have two regions whose EVERY point is its liberty. Repeated elimination
+ * prevents an unsafe supporting stone from certifying the surrounding chain.
+ * Separate chains remain separate; failure is unknown, never a death verdict.
  */
 function vitalRegions(game:Go,anchor:number,regions:EyeRegion[]):EyeRegion[] {
   if(!game.board[anchor])return [];
-  const chain=game.group(anchor),color=game.board[anchor];
-  return regions.filter(r=>r.color===color&&r.chains.length===1&&r.chains[0]===Math.min(...chain.stones)&&r.points.every(p=>chain.liberties.has(p)));
+  const color=game.board[anchor],blocks=new Map<number,Set<number>>();
+  for(const region of regions)if(region.color===color)for(const id of region.chains)
+    if(!blocks.has(id))blocks.set(id,game.group(id).liberties);
+  let remaining=regions.filter(r=>r.color===color);
+  while(true){
+    const removed=[...blocks].filter(([,liberties])=>remaining.filter(r=>r.points.every(p=>liberties.has(p))).length<2).map(([id])=>id);
+    if(!removed.length)break;
+    for(const id of removed)blocks.delete(id);
+    remaining=remaining.filter(r=>r.chains.every(id=>blocks.has(id)));
+  }
+  const liberties=blocks.get(Math.min(...game.group(anchor).stones));
+  return liberties?remaining.filter(r=>r.points.every(p=>liberties.has(p))):[];
 }
 export function analyzeEyes(game:Go,selected:number):EyeAnalysis|null {
   if(selected<0||selected>=game.board.length)return null;
@@ -68,7 +82,7 @@ export function analyzeEyes(game:Go,selected:number):EyeAnalysis|null {
     }
   }
   const names=[...new Set(regions.map(r=>eyeShape(r.points,game.n)).filter((v):v is string=>v!==null))];
-  const note=alive?'两眼已确认：两个独立眼区均由同一实连棋块围成，并满足安全条件。':
+  const note=alive?'两眼已确认：至少两个独立眼区满足安全条件，参与围眼的每个实连棋块均有两眼支撑。':
     candidates.length?`${names.join('、')||'局部眼区'}：有分眼候选。菱形表示${color===1?"黑":"白"}方合法补一手后可确认两眼；尚未判断对手先手结果。`:
     regions.some(r=>r.chains.length>1)?'边界涉及多个未实连棋块，不能把虚连当成完整眼壁；暂不判断死活。':
     regions.length?`${names.join('、')||'局部眼区'}：暂未确认两眼或一手做活。仍可能通过外部连接、提子或劫求活，不据此判死。`:
