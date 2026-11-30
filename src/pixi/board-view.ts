@@ -1,4 +1,4 @@
-import { analyzeEyes, type EyeAnalysis } from "../eye-shapes";
+import { analyzeEyes, previewEyeAttack, type EyeAttack, type EyeAnalysis } from "../eye-shapes";
 import { Go, type Cell } from '../engine';
 import { coord } from '../position';
 import { surfaceModel, type SurfaceModel } from '../surface-model';
@@ -22,6 +22,7 @@ export class BoardView {
   private showAll = false;
   private showEyes = true;
   private eyeDemo:EyeAnalysis|null = null;
+  private eyeAttack:EyeAttack|null = null;
   private eyeCache = new Map<number, EyeAnalysis|null>();
   private connections = new Map<string, ConnectionState>();
   private surfaces = new Map<string, SurfaceTransition>();
@@ -111,7 +112,13 @@ export class BoardView {
   demonstrateEye() {
     if(!this.ready||this.disposed)return;
     const eyes=this.eyeCache.get(this.selected);
+    this.eyeAttack=null;
     this.eyeDemo=this.eyeDemo?null:eyes?.candidates.length?eyes:null;
+    this.paintHints();this.draw();
+  }
+  setEyeSide(opponent:boolean) {
+    if(!this.ready||this.disposed||!this.eyeDemo)return;
+    this.eyeAttack=opponent?previewEyeAttack(this.game,this.eyeDemo,this.eyeDemo.candidates[0].point):null;
     this.paintHints();this.draw();
   }
   setHints(value:boolean){this.showAll=value;if(this.ready){this.paintHints();this.draw();}}
@@ -132,17 +139,26 @@ export class BoardView {
     }
     if(this.eyeDemo)eyes=this.eyeDemo;
     const demo=this.eyeDemo?.candidates[0];
+    const attack=demo?this.eyeAttack:null;
+    const comparison=document.getElementById('eye-comparison');
+    if(comparison)comparison.hidden=!demo;
+    document.getElementById('eye-own-first')?.setAttribute('aria-pressed',String(!!demo&&!attack));
+    document.getElementById('eye-opponent-first')?.setAttribute('aria-pressed',String(!!attack));
+    this.host.dataset.eyeDemoSide=demo?(attack?'opponent':'owner'):'none';
+    this.host.dataset.eyeDemoSafe=String(demo?(attack?attack.secure.length:demo.eyes.length):0);
     const toggle=document.getElementById('eye-demo') as HTMLButtonElement|null;
     if(toggle){toggle.hidden=!eyes?.candidates.length;toggle.textContent=demo?'收起演示':'演示关键一手';toggle.setAttribute('aria-pressed',String(!!demo));}
     const caption=document.getElementById('eye-demo-caption');
     if(caption){caption.hidden=!demo;caption.textContent=demo&&eyes?`演示 · 假设${eyes.color===1?'黑':'白'}先在 ${coord(demo.point,this.game.n)} 补棋，形成 ${demo.eyes.length} 个安全眼区。虚线棋子未落入实局。`:'';}
+    if(caption&&attack)caption.textContent=attack.error?`对手先手无法演示：${attack.error}。未落子。`:
+      `对手先手 · 假设${attack.color===1?'黑':'白'}先占 ${coord(attack.point,this.game.n)}，抢占分眼要点。${attack.secure.length>=2?'本方仍有安全眼区支撑。':'原眼区受侵入，未确认本方两眼；红色叉号表示受影响的空点，不是死棋标记。'}${attack.captured.length?`提走 ${attack.captured.length} 子（棋上叉号）。`:''}仅演示这一手，不判全局生死；虚线棋子未落入实局。`;
     this.host.dataset.eyeDemo=String(demo?.point??-1);
     const description=document.getElementById('eye-description');
-    if(description)description.textContent=eyes?eyes.note:'选中棋块或封闭空点，查看眼区与分眼候选。';
+    if(description)description.textContent=attack&&caption?caption.textContent:eyes?eyes.note:'选中棋块或封闭空点，查看眼区与分眼候选。';
     this.host.dataset.eyeRegions=String(eyes?.regions.length??0);
     this.host.dataset.eyeCandidates=String(eyes?.candidates.length??0);
     this.host.dataset.twoEyes=String(eyes?.alive??false);
-    this.renderer.setHints({eyes,eyeDemo:demo?.point,game:this.game,atari:this.atari,cuts:this.cuts,preview,selected:this.selected,showAll:this.showAll,doubles:this.doubles??[]});
+    this.renderer.setHints({eyes,eyeDemo:demo?.point,eyeAttack:attack,game:this.game,atari:this.atari,cuts:this.cuts,preview,selected:this.selected,showAll:this.showAll,doubles:this.doubles??[]});
     this.host.dataset.atari=String(this.atari.length);
     this.host.dataset.doubleAtari=String(preview?.doubleAtari??false);
     this.host.dataset.cuts=String(this.cuts.length);

@@ -37,9 +37,20 @@ test('five/six-point lessons: reversible demo, actual board, mobile and idle', {
   assert.equal(await page.locator('#board').getAttribute('data-two-eyes'),'false');
   assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),saved);
   await page.screenshot({path:`artifacts/eyes-lesson-${index}.png`,fullPage:true});
+  await page.click('#eye-opponent-first');
+  assert.equal(await page.locator('#board').getAttribute('data-eye-demo-side'),'opponent');
+  assert.equal(await page.locator('#board').getAttribute('data-eye-demo-safe'),'0');
+  assert.equal(await page.locator('#eye-opponent-first').getAttribute('aria-pressed'),'true');
+  assert.match(await page.locator('#eye-demo-caption').textContent(),/未确认本方两眼/);
+  assert.equal(await page.locator('#board').getAttribute('data-stone-count'),stones);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),saved);
+  await page.screenshot({path:`artifacts/eyes-opponent-${index}.png`,fullPage:true});
+  await page.click('#eye-own-first');assert.equal(await page.locator('#board').getAttribute('data-eye-demo-safe'),String(eyes));
+  await page.click('#eye-opponent-first');
   await page.waitForTimeout(400);const idle=await page.evaluate(()=>idleSnapshot());await page.waitForTimeout(600);const after=await page.evaluate(()=>idleSnapshot());
   for(const k of ['raf','draw','upload'])assert.equal(after[k],idle[k],`${name} idle ${k}`);
   await page.click('#eye-demo');assert.equal(await page.locator('#board').getAttribute('data-eye-demo'),'-1');
+  assert.equal(await page.locator('#eye-comparison').isVisible(),false);
   await page.click('#eye-lesson-exit');assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'1');
  }
  // Restoring a replay retains its exact cursor and board, not just free play.
@@ -52,7 +63,12 @@ test('five/six-point lessons: reversible demo, actual board, mobile and idle', {
  const phone=await mobile.newPage();phone.on('pageerror',e=>errors.push(e.message));await phone.goto(page.url());await phone.waitForSelector('#board[data-stone-count]');
  await phone.locator('[data-dialog="insight-dialog"]').tap();await phone.locator('[data-eye-lesson="0"]').tap();await phone.locator('#eye-demo').tap();
  assert.equal(await phone.locator('#board').getAttribute('data-eye-demo'),'40');
- await phone.screenshot({path:'artifacts/eyes-lesson-mobile.png',fullPage:true});assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await phone.locator('#eye-opponent-first').tap();
+ assert.equal(await phone.locator('#board').getAttribute('data-eye-demo-side'),'opponent');
+ await phone.screenshot({path:'artifacts/eyes-opponent-mobile.png',fullPage:true});assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await phone.locator('[data-dialog="insight-dialog"]').tap();await phone.locator('[data-eye-lesson="1"]').tap();
+ assert.equal(await phone.locator('#board').getAttribute('data-eye-demo-side'),'none');
+ await phone.locator('#eye-demo').tap();assert.equal(await phone.locator('#board').getAttribute('data-eye-demo-side'),'owner');
  await phone.locator('#eye-lesson-exit').tap();assert.equal(await phone.locator('#board').getAttribute('data-stone-count'),'0');
  // Owner-colour preview works even when it is the opponent's turn, without changing the game.
  await page.evaluate(()=>localStorage.setItem('yiyigo-v1',JSON.stringify({sgf:'(;SZ[9]PL[B]AW[cc][dc][ec][fc][gc][cd][dd][fd][gd][ce][ge][cf][df][ff][gf][cg][dg][eg][fg][gg])',opponent:'human'})));
@@ -61,6 +77,8 @@ test('five/six-point lessons: reversible demo, actual board, mobile and idle', {
  const whiteBefore=await page.evaluate(()=>localStorage.getItem('yiyigo-v1'));
  await page.locator('#eye-demo').focus();await page.keyboard.press('Enter');
  assert.match(await page.locator('#eye-demo-caption').textContent(),/假设白先/);
+ await page.locator('#eye-opponent-first').focus();await page.keyboard.press('Enter');
+ assert.match(await page.locator('#eye-demo-caption').textContent(),/假设黑先占/);
  assert.equal(await page.locator('#turn').textContent(),'黑棋落子');
  assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),whiteBefore);
  await page.locator('.intersection').nth(0).click();assert.equal(await page.locator('#board').getAttribute('data-eye-demo'),'-1');

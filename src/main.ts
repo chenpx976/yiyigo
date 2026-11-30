@@ -44,6 +44,8 @@ const msg = (s: string) => {
 };
 const board = new BoardView(get("board"), activate, inspect);
 get("eye-demo").onclick=()=>board.demonstrateEye();
+get("eye-own-first").onclick=()=>board.setEyeSide(false);
+get("eye-opponent-first").onclick=()=>board.setEyeSide(true);
 get<HTMLInputElement>("eye-hints").onchange = event => board.setEyes((event.target as HTMLInputElement).checked);
 get<HTMLInputElement>("tactical-hints").onchange = event => board.setHints((event.target as HTMLInputElement).checked);
 get<HTMLInputElement>("fps-toggle").onchange = event => board.setMonitor((event.target as HTMLInputElement).checked);

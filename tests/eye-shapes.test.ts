@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Go,type Color} from '../src/engine';
-import {analyzeEyes,eyeShape} from '../src/eye-shapes';
+import {analyzeEyes,eyeShape,previewEyeAttack} from '../src/eye-shapes';
 import {eyeLessons,eyeLessonPosition} from '../src/eye-lessons';
 const shapeCases:[string,number[][],boolean][]=[['直二',[[0,0],[1,0]],false],['直三',[[0,0],[1,0],[2,0]],true],['曲三',[[0,0],[1,0],[1,1]],true],['直四',[[0,0],[1,0],[2,0],[3,0]],true],['曲四',[[0,0],[1,0],[2,0],[2,1]],true],['丁四',[[0,0],[1,0],[2,0],[1,1]],true],['方四',[[0,0],[1,0],[0,1],[1,1]],false]];
 function position(points:number[][],color:Color,n=9){
@@ -83,4 +83,28 @@ test('larger shapes with a breached wall or ended game do not suggest a move',()
   assert.equal(analyzeEyes(game,3*9+2)?.candidates.length,0);
   assert.equal(analyzeEyes(game,3*9+2)?.alive,false);
  }
+});
+
+test('opponent-first comparison: all three shapes, colors, symmetries and sizes',()=>{
+ for(const lesson of eyeLessons)for(const n of [9,13,19])for(const color of [1,2] as const)for(const swap of [false,true])for(const sx of [-1,1])for(const sy of [-1,1]){
+  const transform=([x,y]:readonly number[])=>swap?[y*sx+4,x*sy+4]:[x*sx+4,y*sy+4];
+  const q=lesson.points.map(transform),game=position(q,color,n),keyXY=transform(lesson.key),key=keyXY[1]*n+keyXY[0];
+  const eyes=analyzeEyes(game,q[0][1]*n+q[0][0])!,before=JSON.stringify(game),analysisBefore=JSON.stringify(eyes);
+  const attack=previewEyeAttack(game,eyes,key);
+  assert.equal(attack.error,null);assert.equal(attack.color,3-color);
+  assert.equal(attack.secure.length,0);assert.equal(attack.contested.length,lesson.points.length-1);
+  assert.ok(!attack.contested.includes(key));assert.deepEqual(attack.captured,[]);
+  assert.ok(eyes.candidates[0].eyes.length>=2);
+  assert.equal(JSON.stringify(game),before);assert.equal(JSON.stringify(eyes),analysisBefore);
+ }
+});
+test('opponent preview rejects occupied, ended, non-candidate and repeated positions',()=>{
+ const {game,selected,key}=eyeLessonPosition(0),eyes=analyzeEyes(game,selected)!;
+ assert.ok(previewEyeAttack(game,eyes,0).error);
+ game.ended=true;assert.match(previewEyeAttack(game,eyes,key).error!,/结束/);game.ended=false;
+ game.board[key]=2;assert.ok(previewEyeAttack(game,eyes,key).error);game.board[key]=0;
+ const repeated=game.board.slice();repeated[key]=2;
+ game.history.push({board:repeated,turn:1,captures:[0,0,0],passes:0,ended:false,move:null,color:2});
+ const before=JSON.stringify(game);
+ assert.match(previewEyeAttack(game,eyes,key).error!,/打劫/);assert.equal(JSON.stringify(game),before);
 });

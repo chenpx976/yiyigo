@@ -1,10 +1,10 @@
-import type { EyeAnalysis } from "../eye-shapes";
+import type { EyeAnalysis, EyeAttack } from "../eye-shapes";
 import { Graphics } from 'pixi.js';
 import type { Go } from '../engine';
 import type { Group } from '../position';
 import type { CutHint, MoveHint } from '../tactical-hints';
 
-export interface HintDisplay { eyes?:EyeAnalysis|null; eyeDemo?:number; game: Go; atari: Group[]; cuts: CutHint[]; preview: MoveHint | null; selected: number; showAll: boolean; doubles: number[] }
+export interface HintDisplay { eyes?:EyeAnalysis|null; eyeDemo?:number; eyeAttack?:EyeAttack|null; game: Go; atari: Group[]; cuts: CutHint[]; preview: MoveHint | null; selected: number; showAll: boolean; doubles: number[] }
 // Rebuilt on a changed position/selection, never from the animation ticker.
 export function paintHints(g: Graphics, state: HintDisplay, view: number[], size: number) {
   g.clear();
@@ -26,21 +26,28 @@ export function paintHints(g: Graphics, state: HintDisplay, view: number[], size
   };
   const eyes=state.eyes;
   if(eyes){
-    const candidate=eyes.candidates.find(c=>c.point===(state.eyeDemo??(eyes.color===game.turn?selected:-1)));
-    const areas=candidate?candidate.eyes:eyes.alive?eyes.secure:eyes.regions.map(r=>r.points);
+    const attack=state.eyeAttack;
+    const candidate=attack?undefined:eyes.candidates.find(c=>c.point===(state.eyeDemo??(eyes.color===game.turn?selected:-1)));
+    const areas=attack&&!attack.error?[attack.contested,...attack.secure]:candidate?candidate.eyes:eyes.alive?eyes.secure:eyes.regions.map(r=>r.points);
     for(let index=0;index<areas.length;index++){
-      const area=areas[index],confirmed=!!candidate||eyes.alive;
-      for(const p of area){const [x,y]=xy(p);g.roundRect(x-.34*scale,y-.34*scale,.68*scale,.68*scale,.12*scale).fill({color:confirmed?0x83aa81:0xd7a647,alpha:confirmed?.25:.12});if(confirmed)g.stroke({color:0x426b45,width:width*.6,alpha:.55});}
-      if(confirmed&&index<4){const [x,y]=xy(area[0]),gap=.07*scale;
-        for(let bar=0;bar<=index;bar++)g.moveTo(x+(bar-index/2)*gap,y-.10*scale).lineTo(x+(bar-index/2)*gap,y+.10*scale);
+      const area=areas[index],confirmed=attack?!attack.error&&index>0:!!candidate||eyes.alive;
+      if(!area.length)continue;
+      for(const p of area){const [x,y]=xy(p);g.roundRect(x-.34*scale,y-.34*scale,.68*scale,.68*scale,.12*scale).fill({color:confirmed?0x83aa81:attack?0xc47a79:0xd7a647,alpha:confirmed?.25:.12});if(confirmed)g.stroke({color:0x426b45,width:width*.6,alpha:.55});}
+      const number=attack?index-1:index;
+      if(confirmed&&number<4){const [x,y]=xy(area[0]),gap=.07*scale;
+        for(let bar=0;bar<=number;bar++)g.moveTo(x+(bar-number/2)*gap,y-.10*scale).lineTo(x+(bar-number/2)*gap,y+.10*scale);
         g.stroke({color:0x426b45,width});
       }
     }
-    if(state.eyeDemo!==undefined){
+    if(attack&&!attack.error)for(const p of [...attack.contested,...attack.captured]){
+      const [x,y]=xy(p),r=.09*scale;
+      g.moveTo(x-r,y-r).lineTo(x+r,y+r).moveTo(x+r,y-r).lineTo(x-r,y+r).stroke({color:pink,width});
+    }
+    if(state.eyeDemo!==undefined&&!attack?.error){
       const [x,y]=xy(state.eyeDemo),r=.38*scale;
-      g.circle(x,y,r).fill({color:eyes.color===1?0x26332f:0xfff9e7,alpha:.45});
+      g.circle(x,y,r).fill({color:(attack?.color??eyes.color)===1?0x26332f:0xfff9e7,alpha:.45});
       for(let i=0;i<8;i++){const a=i*Math.PI/4;g.moveTo(x+r*Math.cos(a),y+r*Math.sin(a));g.arc(x,y,r,a,a+.4);}
-      g.stroke({color:eyes.color===1?0x26332f:0xfff9e7,width:width*1.5});
+      g.stroke({color:(attack?.color??eyes.color)===1?0x26332f:0xfff9e7,width:width*1.5});
     }
     for(const c of eyes.candidates){const [x,y]=xy(c.point),r=.13*scale;g.poly([x,y-r,x+r,y,x,y+r,x-r,y]).stroke({color:0x916318,width});}
   }
