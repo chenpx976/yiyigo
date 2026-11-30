@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-DQvtMmQH.js"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-Df0NM-or.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/CanvasPool-CKS4Uce1.js">
   <link rel="modulepreload" crossorigin href="./assets/canvasUtils-CQKG2nea.js">
   <link rel="modulepreload" crossorigin href="./assets/init-xQkMRtoW.js">
   <link rel="modulepreload" crossorigin href="./assets/RenderTargetSystem-Bh6OvD12.js">
   <link rel="modulepreload" crossorigin href="./assets/getTextureBatchBindGroup-DpA_MlHY.js">
   <link rel="modulepreload" crossorigin href="./assets/CanvasRenderer-Z0t2aJqe.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-Bf9fL4UM.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-kNDGCvMb.css">
 </head>
 <body>
 <header class="app-header">
@@ -20,7 +20,7 @@
   <div class="arena-head"><h1>一方棋盘，万象相连。</h1><span id="board-label">九路 · 小天地</span><button class="quiet" id="focus-toggle" aria-pressed="false">专注棋盘</button></div>
   <div class="board-wrap"><div id="board" aria-label="围棋棋盘画布"></div></div>
   <div class="position-ribbon"><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂这块棋 ↗</button></div>
-  <div class="eye-demo-bar"><button id="eye-demo" hidden aria-pressed="false">演示关键一手</button><p id="eye-demo-caption" hidden role="status"></p></div>
+  <div class="eye-demo-bar"><button id="eye-demo" hidden aria-pressed="false">演示关键一手</button><div id="eye-comparison" hidden role="group" aria-label="先手结果对比"><button id="eye-own-first" aria-pressed="false">本方先手 · 做活</button><button id="eye-opponent-first" aria-pressed="false">对手先手 · 抢点</button></div><p id="eye-demo-caption" hidden role="status"></p></div>
   <aside class="control-dock" aria-label="棋局操作">
    <div id="play-panel">
     <div class="turn"><span id="turn-stone" class="stone black"></span><div><h2 id="turn">黑棋落子</h2><p id="move">第 1 手 · 从一颗棋子开始</p></div></div>
@@ -42,5 +42,5 @@
  <label class="toggle-field"><input id="eye-hints" type="checkbox" checked> 选中时显示眼形与分眼候选</label><label class="toggle-field"><input id="tactical-hints" type="checkbox"> 显示断点与双打吃候选</label><p class="fine">打吃始终提示。候选不保证切断或得子；悬停空点可预览单手变化。</p><label class="toggle-field"><input id="fps-toggle" type="checkbox"> 显示性能监控</label><p class="fine">静置 0 FPS 表示已停绘。CPU 耗时不代表 GPU 时间。</p><button class="primary" id="new">开始新局</button><button id="export" class="wide">导出当前棋谱</button>
 </dialog>
 <dialog id="record-dialog" aria-labelledby="record-title"><div class="dialog-head"><span class="section-label">GAME ARCHIVE</span><button data-close aria-label="关闭棋谱详情">✕</button></div><h2 id="record-title">每一局，都有回响。</h2><p id="game-meta"></p><a id="source" target="_blank" rel="noreferrer">查看棋谱来源 ↗</a><p class="fine"><span id="record-credit"></span> <a id="record-license" hidden href="./games/LICENSE.txt" target="_blank" rel="noreferrer">CC BY-NC-SA 4.0</a></p><label class="import">导入自己的 SGF 棋谱<input type="file" id="import" accept=".sgf"></label></dialog>
-<dialog id="insight-dialog" aria-labelledby="group-title"><div class="dialog-head"><span class="section-label">READ THE BOARD</span><button data-close aria-label="关闭棋形说明">✕</button></div><div class="insight"><h2 id="group-title">每一口气，都有迹可循。</h2><p id="group-text">悬停或轻点棋子，看看它与同伴共有的气。</p><p class="fine">细丝表示潜在联系，不共享气，也不保证接得上。盘面明暗表示影响，不等于实地或胜率。</p></div><section class="eye-insight"><h3>眼与做活</h3><div class="eye-lessons" aria-label="做活教学示例"><button data-eye-lesson="0">花五</button><button data-eye-lesson="1">刀五</button><button data-eye-lesson="2">花六</button></div><p class="fine">打开教学示例，在棋盘下方演示关键一手。原对局会保留。</p><p id="eye-description">选中棋块或封闭空点，查看眼区与分眼候选。</p><p class="fine">淡金色表示潜在眼区，菱形表示本方补棋候选；竖线编号表示已确认或预览形成的独立眼区。未识别不等于死棋；暂不处理劫、双活和复杂外部接应。</p></section><div class="local-context"><span class="section-label">局部与全局</span><h3 id="local-title">金角银边，先顾急所</h3><p id="local-text"></p><p id="local-fight" class="local-fight"></p></div><div class="board-footer"><span>实连 · 共同进退</span><span>虚连 · 遥相呼应</span><span>边界不是气</span></div></dialog>
+<dialog id="insight-dialog" aria-labelledby="group-title"><div class="dialog-head"><span class="section-label">READ THE BOARD</span><button data-close aria-label="关闭棋形说明">✕</button></div><div class="insight"><h2 id="group-title">每一口气，都有迹可循。</h2><p id="group-text">悬停或轻点棋子，看看它与同伴共有的气。</p><p class="fine">细丝表示潜在联系，不共享气，也不保证接得上。盘面明暗表示影响，不等于实地或胜率。</p></div><section class="eye-insight"><h3>眼与做活</h3><div class="eye-lessons" aria-label="做活教学示例"><button data-eye-lesson="0">花五</button><button data-eye-lesson="1">刀五</button><button data-eye-lesson="2">花六</button></div><p class="fine">打开教学示例，在棋盘下方演示关键一手，可切换双方先手对比。原对局会保留。</p><p id="eye-description">选中棋块或封闭空点，查看眼区与分眼候选。</p><p class="fine">淡金色表示潜在眼区，菱形表示本方补棋候选；竖线编号表示已确认或预览形成的独立眼区。未识别不等于死棋；暂不处理劫、双活和复杂外部接应。</p></section><div class="local-context"><span class="section-label">局部与全局</span><h3 id="local-title">金角银边，先顾急所</h3><p id="local-text"></p><p id="local-fight" class="local-fight"></p></div><div class="board-footer"><span>实连 · 共同进退</span><span>虚连 · 遥相呼应</span><span>边界不是气</span></div></dialog>
 </body></html>
