@@ -1,3 +1,43 @@
+# 本次发布验收：眼形提示与试玩交互修复
+
+日期：2026-11-30。按用户要求合并发布眼形第一阶段与新局/回放交互修正。下方“本地未发布”描述为开发阶段历史记录，不代表本次发布范围。
+
+发布前 `npm run check` 通过：238 项测试、类型检查和构建。联合运行 `browser/eyes.test.mjs`、`browser/playthrough.test.mjs`、`browser/layout.test.mjs`、`browser/pixi-home.test.mjs`、`browser/pixi-lifecycle.test.mjs`，5 项综合用例全部通过，含手机、眼形预览、两眼确认、取消新局、回放中新局、AI、64 棋形像素和静置/销毁检查。
+
+眼形仍采用保守充分条件：不覆盖复杂劫、双活或五六点专门模板，不将未识别等同死棋。部署后另核对线上 build-info 与关键交互。
+
+---
+
+# 当前验收：多轮试玩后的交互修正
+
+日期：2026-11-30。本轮实际通过浏览器操作 9/13/19 路各一轮桌面对弈，重复落子、连续悔棋和停着；另用手机触摸事件对三种尺寸各下六手并悔棋，最终各五子，无横向溢出。试用了棋谱首尾、自动回放、取消新局、回放中开新局及 AI 落子后整轮悔棋。
+
+发现并修复：回放模式新局无效却关闭弹层；取消确认仍关闭设置；选择路数立即清盘；回放边界按钮不禁用。现在尺寸只作为新局选项，确认成功才关闭设置；从回放开新局会取消棋谱请求、停止自动回放、正确切回自由对弈，清空前检查保留的自由棋局。
+
+- `npm run check`：238 项测试、类型检查与构建通过。
+- `node --test browser/playthrough.test.mjs browser/layout.test.mjs browser/eyes.test.mjs`：3 项综合用例通过，覆盖三种路数、新局取消/成功、模式与 aria 状态、回放首尾、AI、眼形、手机布局。
+- 定向浏览器回归 `failed storage|SGF setup|latest file|real Worker moves`：4 项通过，涵盖存档失败、SGF 导入导出、过期加载与 Worker 结果隔离。
+- 手机触摸实测 9/13/19 路各落六子后悔一手，均剩五子；截图 `artifacts/playtest-touch-19.png`。另保存 `playtest-before-mobile.png`、`playtest-after-mobile.png`，实际查看修正后手机界面，棋盘和操作仍在首屏。
+
+本轮只修改本地代码，未提交、未部署；线上仍为 `1bf74c7`。
+
+---
+
+# 当前验收：发布与本地眼形第一阶段
+
+日期：2026-11-30。已提交并发布 PixiJS 首页版本 `1bf74c7df71c13038e7109a28f68490b3a96453a`；部署分支提交 `d8a7175`。线上 `build-info.json` 已确认对应源提交，实际浏览器验证首页 PixiJS 初始化、落子、16 局目录和 13 路棋谱载入，无页面异常。
+
+随后开展的眼形改动仅在本地，未提交、未发布：纯规则分析位于 `src/eye-shapes.ts`，提示接入正式 Pixi 棋盘的选中层和“读懂这块棋”。基础模板只用于命名；两眼确认采用同一实际棋块的两个独立 vital 空区域充分条件，不把无匹配当作死棋。分眼候选使用合法单手模拟，不改动棋局。
+
+- `npm run check`：238 项测试、类型检查与构建通过。新增 10 项测试包含 9/13/19 路、黑白互换、8 种对称、角边、外围缺口、敌子侵入、两个独立眼区、分析不修改棋局。
+- `browser/eyes.test.mjs`：真实首页眼区、直三分眼预览、落子后两眼确认、撤回、提示开关、手机布局和静置无 RAF/绘制/上传增长通过。
+- 原 `npm run test:pixi` 与布局回归在眼形接入后复核；详见本轮执行结果。截图 `artifacts/eyes-straight-three.png`、`eyes-split-preview.png`、`eyes-confirmed.png`、`eyes-mobile.png`，已实际查看分眼预览与确认截图。
+- 未实现五/六点专门模板、完整死活搜索、劫与双活裁定；现阶段不宣称“后手必死”。两眼充分条件失败也不会输出死棋结论。
+
+规则概念参考英国围棋协会：https://www.britgo.org/intro/intro2.html 。
+
+---
+
 # 当前验收：PixiJS 正式首页迁移
 
 日期：2026-11-30。首页直接使用 `src/pixi/board-view.ts` 与 PixiJS WebGL 渲染器，接入棋盘优先布局、完整对弈/AI/存档/棋谱流程。旧 `/dev/pixi.html` 与 `/dev/pixi-compare.html` 跳转首页；原型控制器移除。Three 仅保留内部几何参考，不进入首页运行路径。

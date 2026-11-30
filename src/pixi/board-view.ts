@@ -1,3 +1,4 @@
+import { analyzeEyes, type EyeAnalysis } from "../eye-shapes";
 import { Go, type Cell } from '../engine';
 import { coord } from '../position';
 import { surfaceModel, type SurfaceModel } from '../surface-model';
@@ -19,6 +20,8 @@ export class BoardView {
   private focusIndex = 0;
   private interactive = true;
   private showAll = false;
+  private showEyes = true;
+  private eyeCache = new Map<number, EyeAnalysis|null>();
   private connections = new Map<string, ConnectionState>();
   private surfaces = new Map<string, SurfaceTransition>();
   private analysis = analyzeConnections(this.game);
@@ -83,7 +86,7 @@ export class BoardView {
     const moving=changed&&animate&&!resized&&!this.reduced.matches;
     if(changed){
       this.analysis=analyzeConnections(game);this.atari=atariGroups(game);this.cuts=cutCandidates(game);
-      this.previews.clear();this.doubles=null;
+      this.previews.clear();this.eyeCache.clear();this.doubles=null;
     }
     this.influence.update(game,this.time,moving);
     if(!moving&&changed)this.time=this.deadline;
@@ -102,12 +105,29 @@ export class BoardView {
   private hint(i:number) {
     let result=this.previews.get(i);if(!result){result=previewMove(this.game,i,this.cuts);this.previews.set(i,result);}return result;
   }
+  setEyes(value:boolean){this.showEyes=value;if(this.ready){this.paintHints();this.draw();}}
   setHints(value:boolean){this.showAll=value;if(this.ready){this.paintHints();this.draw();}}
   setMonitor(value:boolean){this.monitor.setEnabled(value);}
   private paintHints() {
     if(this.showAll&&this.doubles===null){this.doubles=[];for(let i=0;i<this.game.board.length;i++)if(!this.game.board[i]&&this.hint(i).doubleAtari)this.doubles.push(i);}
     const preview=this.interactive&&this.selected>=0&&!this.game.board[this.selected]?this.hint(this.selected):null;
-    this.renderer.setHints({game:this.game,atari:this.atari,cuts:this.cuts,preview,selected:this.selected,showAll:this.showAll,doubles:this.doubles??[]});
+    let eyes:EyeAnalysis|null=null;
+    if(this.showEyes&&this.selected>=0){
+      if(!this.eyeCache.has(this.selected)){
+        const result=analyzeEyes(this.game,this.selected);this.eyeCache.set(this.selected,result);
+        if(result){
+          for(const point of this.game.group(result.anchor).stones)this.eyeCache.set(point,result);
+          for(const region of result.regions)if(region.chains.length===1)for(const point of region.points)this.eyeCache.set(point,result);
+        }
+      }
+      eyes=this.eyeCache.get(this.selected)??null;
+    }
+    const description=document.getElementById('eye-description');
+    if(description)description.textContent=eyes?eyes.note:'选中棋块或封闭空点，查看眼区与分眼候选。';
+    this.host.dataset.eyeRegions=String(eyes?.regions.length??0);
+    this.host.dataset.eyeCandidates=String(eyes?.candidates.length??0);
+    this.host.dataset.twoEyes=String(eyes?.alive??false);
+    this.renderer.setHints({eyes,game:this.game,atari:this.atari,cuts:this.cuts,preview,selected:this.selected,showAll:this.showAll,doubles:this.doubles??[]});
     this.host.dataset.atari=String(this.atari.length);
     this.host.dataset.doubleAtari=String(preview?.doubleAtari??false);
     this.host.dataset.cuts=String(this.cuts.length);
@@ -167,6 +187,6 @@ export class BoardView {
     this.resizeObserver?.disconnect();this.intersectionObserver?.disconnect();
     document.removeEventListener('visibilitychange',this.visibility);this.reduced.removeEventListener('change',this.motion);
     this.monitor.dispose();this.hits.remove();if(this.ready){this.renderer.dispose();}
-    this.connections.clear();this.surfaces.clear();this.previews.clear();
+    this.connections.clear();this.surfaces.clear();this.previews.clear();this.eyeCache.clear();
   }
 }

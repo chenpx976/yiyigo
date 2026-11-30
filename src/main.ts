@@ -41,6 +41,7 @@ const msg = (s: string) => {
   get("status").textContent = s + (saveFailed ? " 浏览器存储不可用；可导出 SGF 保存本局。" : "");
 };
 const board = new BoardView(get("board"), activate, inspect);
+get<HTMLInputElement>("eye-hints").onchange = event => board.setEyes((event.target as HTMLInputElement).checked);
 get<HTMLInputElement>("tactical-hints").onchange = event => board.setHints((event.target as HTMLInputElement).checked);
 get<HTMLInputElement>("fps-toggle").onchange = event => board.setMonitor((event.target as HTMLInputElement).checked);
 function cancelBot() {
@@ -146,6 +147,11 @@ function update(animate = false) {
   get<HTMLButtonElement>("undo").disabled = !game.history.length;
   get<HTMLButtonElement>("pass").disabled =
     game.ended || (!review && opponent.value === "bot" && game.turn === 2);
+  const canReplay = review && !!kifu?.moves.length;
+  get<HTMLButtonElement>("prev").disabled = !canReplay || cursor <= 0;
+  get<HTMLButtonElement>("next").disabled = !canReplay || cursor >= (kifu?.moves.length ?? 0);
+  get<HTMLButtonElement>("auto").disabled = !canReplay;
+  timeline.disabled = !canReplay;
   if (review && kifu) {
     timeline.value = String(cursor);
     get("review-count").textContent = `第 ${cursor} / ${kifu.moves.length} 手`;
@@ -259,22 +265,34 @@ function scheduleBot() {
     },
   });
 }
-function newGame() {
-  if (review) return;
-  if (game.history.length && !confirm("开始新局会清空当前对局，是否继续？")) {
-    size.value = String(game.n);
-    return;
+function syncMode() {
+  get("play-panel").hidden = review;
+  get("review-panel").hidden = !review;
+  for (const [id, active] of [["play-tab", !review], ["review-tab", review]] as const) {
+    get(id).classList.toggle("active", active);
+    get(id).setAttribute("aria-pressed", String(active));
   }
+}
+function newGame() {
+  const current = review ? savedGame : game;
+  if ((current.history.length || current.board.some(Boolean)) && !confirm("开始新局会清空当前自由对局，是否继续？")) return;
   cancelBot();
+  recordLoader.cancel();
+  stop();
+  review = false;
+  kifu = null;
+  cursor = 0;
+  syncMode();
   game = new Go(Number(size.value));
   savedGame = game;
   selected = -1;
   update();
   persist();
   msg("新局已开始。角边有围地效率，战斗中先照顾急所。");
+  get<HTMLDialogElement>("settings-dialog").close();
 }
 get("new").onclick = newGame;
-size.onchange = newGame;
+// Board size is a new-game choice; selecting it never erases the live board.
 opponent.onchange = () => {
   if (review) return;
   persist();
@@ -351,10 +369,7 @@ get("review-tab").onclick = () => {
   timeline.max = timeline.value = "0";
   get("review-count").textContent = "棋谱载入中";
   update();
-  get("play-panel").hidden = true;
-  get("review-panel").hidden = false;
-  get("play-tab").classList.remove("active");
-  get("review-tab").classList.add("active");
+  syncMode();
   void loadRecord();
 };
 get("play-tab").onclick = () => {
@@ -364,10 +379,7 @@ get("play-tab").onclick = () => {
   review = false;
   game = savedGame;
   selected = -1;
-  get("play-panel").hidden = false;
-  get("review-panel").hidden = true;
-  get("play-tab").classList.add("active");
-  get("review-tab").classList.remove("active");
+  syncMode();
   update();
   msg("回到你的对局。");
   scheduleBot();

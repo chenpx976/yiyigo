@@ -1,9 +1,10 @@
+import type { EyeAnalysis } from "../eye-shapes";
 import { Graphics } from 'pixi.js';
 import type { Go } from '../engine';
 import type { Group } from '../position';
 import type { CutHint, MoveHint } from '../tactical-hints';
 
-export interface HintDisplay { game: Go; atari: Group[]; cuts: CutHint[]; preview: MoveHint | null; selected: number; showAll: boolean; doubles: number[] }
+export interface HintDisplay { eyes?:EyeAnalysis|null; game: Go; atari: Group[]; cuts: CutHint[]; preview: MoveHint | null; selected: number; showAll: boolean; doubles: number[] }
 // Rebuilt on a changed position/selection, never from the animation ticker.
 export function paintHints(g: Graphics, state: HintDisplay, view: number[], size: number) {
   g.clear();
@@ -23,6 +24,20 @@ export function paintHints(g: Graphics, state: HintDisplay, view: number[], size
     }
     g.stroke({color,width:width*.7,alpha:.6});
   };
+  const eyes=state.eyes;
+  if(eyes){
+    const candidate=eyes.color===game.turn?eyes.candidates.find(c=>c.point===selected):undefined;
+    const areas=candidate?candidate.eyes:eyes.alive?eyes.secure:eyes.regions.map(r=>r.points);
+    for(let index=0;index<areas.length;index++){
+      const area=areas[index],confirmed=!!candidate||eyes.alive;
+      for(const p of area){const [x,y]=xy(p);g.roundRect(x-.34*scale,y-.34*scale,.68*scale,.68*scale,.12*scale).fill({color:confirmed?0x83aa81:0xd7a647,alpha:confirmed?.18:.12});}
+      if(confirmed&&index<2){const [x,y]=xy(area[0]),gap=.07*scale;
+        for(let bar=0;bar<=index;bar++)g.moveTo(x+(bar-index/2)*gap,y-.10*scale).lineTo(x+(bar-index/2)*gap,y+.10*scale);
+        g.stroke({color:0x426b45,width});
+      }
+    }
+    for(const c of eyes.candidates){const [x,y]=xy(c.point),r=.13*scale;g.poly([x,y-r,x+r,y,x,y+r,x-r,y]).stroke({color:0x916318,width});}
+  }
   for(const point of new Set(atari.flatMap(group=>[...group.liberties]))) ring(point,.18,amber);
   for(const group of atari) outline(group,amber);
   const last=game.history.at(-1)?.move;
