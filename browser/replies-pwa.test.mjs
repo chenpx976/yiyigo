@@ -98,16 +98,42 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  await page.waitForTimeout(350);await page.screenshot({path:'artifacts/pwa-settings-mobile.png',fullPage:true});
  await page.keyboard.press('Escape');
  const beforeUpdate=await page.evaluate(()=>localStorage.getItem('yiyigo-v1'));
- await page.evaluate(()=>caches.open('unrelated-app-cache'));
+ await page.evaluate(async()=>{
+  await caches.open('unrelated-app-cache');
+  const key=(await caches.keys()).find(k=>k.startsWith('yiyigo:')&&!k.endsWith(':games'));
+  await (await caches.open(key)).put(new URL('assets/previous-release.js',location.href),new Response('previous version chunk'));
+ });
+ const oldTab=await context.newPage();await oldTab.goto(url);await oldTab.waitForSelector('#board[data-stone-count="2"]');
+ await oldTab.evaluate(()=>window.oldTabMarker='still playing');
  revision=1;await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update();});
  await page.click('[data-dialog="settings-dialog"]');await page.waitForSelector('#pwa-update:not([hidden])');
  assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),beforeUpdate);
  page.once('dialog',dialog=>dialog.dismiss());await page.click('#pwa-update');assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'2');
+ // Updating from a lesson must save the original free game, and must stop if saving fails.
+ await page.keyboard.press('Escape');await page.click('[data-dialog="insight-dialog"]');await page.click('[data-eye-lesson="2"]');
+ await page.click('[data-dialog="settings-dialog"]');
+ await page.evaluate(()=>{window.originalStorageWrite=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError');};});
+ page.once('dialog',dialog=>dialog.accept());await page.click('#pwa-update');
+ await page.waitForFunction(()=>document.querySelector('#pwa-status').textContent.includes('已取消更新'));
+ assert.equal(await page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting),true);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),beforeUpdate);
+ await page.evaluate(()=>{Storage.prototype.setItem=window.originalStorageWrite;});
  page.once('dialog',dialog=>dialog.accept());await Promise.all([page.waitForEvent('load'),page.click('#pwa-update')]);
  await page.waitForSelector('#board[data-stone-count="2"]');
  assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),beforeUpdate);
  const keys=await page.evaluate(()=>caches.keys());assert.ok(keys.includes('unrelated-app-cache'));assert.ok(keys.some(k=>k.endsWith('-qa1')));
- await context.setOffline(true);await page.reload();await page.waitForSelector('#board[data-stone-count="2"]');
+ await context.setOffline(true);
+ assert.equal(await oldTab.evaluate(async()=>await (await fetch('assets/previous-release.js')).text()),'previous version chunk');
+ assert.equal(await oldTab.evaluate(()=>window.oldTabMarker),'still playing');
+ await page.reload();await page.waitForSelector('#board[data-stone-count="2"]');
+ await oldTab.close();await context.setOffline(false);
+ revision=2;await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update();});
+ await page.click('[data-dialog="settings-dialog"]');await page.waitForSelector('#pwa-update:not([hidden])');
+ page.once('dialog',dialog=>dialog.accept());await Promise.all([page.waitForEvent('load'),page.click('#pwa-update')]);
+ await page.waitForSelector('#board[data-stone-count="2"]');
+ const finalKeys=await page.evaluate(()=>caches.keys());
+ assert.equal(finalKeys.filter(k=>k.startsWith('yiyigo:')&&!k.endsWith(':games')).length,1);
+ assert.ok(finalKeys.includes('unrelated-app-cache'));
  assert.deepEqual(errors,[]);
  // A failed first precache must leave the online application usable, and report failure.
  failIcon=true;const broken=await browser.newContext();const fresh=await broken.newPage();await fresh.goto(url);

@@ -22,12 +22,15 @@ export class StoneSound {
   private active=new Set<AudioBufferSourceNode>();
   private enabled=false;
   private next=0;
+  private generation=0;
   setEnabled(enabled:boolean){
     this.enabled=enabled;
+    this.generation++;
     if(!enabled){for(const source of this.active)source.stop();this.active.clear();void this.context?.suspend().catch(()=>{});}
   }
   async play(){
     if(!this.enabled)return;
+    const generation=this.generation;
     try{
       const context=this.context??=new AudioContext();
       if(!this.buffers.length)for(const seed of [17,29,43]){
@@ -35,8 +38,10 @@ export class StoneSound {
         buffer.copyToChannel(stoneImpact(context.sampleRate,seed),0);this.buffers.push(buffer);
       }
       await context.resume();
-      if(!this.enabled||context.state!=='running')return;
-      if(this.active.size>=6)this.active.values().next().value?.stop();
+      if(!this.enabled||generation!==this.generation||context!==this.context||context.state!=='running')return;
+      if(this.active.size>=6){
+        const oldest=this.active.values().next().value!;this.active.delete(oldest);oldest.stop();oldest.disconnect();
+      }
       const source=context.createBufferSource();source.buffer=this.buffers[this.next++%this.buffers.length];
       source.connect(context.destination);this.active.add(source);
       source.onended=()=>{

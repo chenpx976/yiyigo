@@ -45,7 +45,7 @@ const msg = (s: string) => {
   statusText = s;
   get("status").textContent = s + (saveFailed ? " 浏览器存储不可用；可导出 SGF 保存本局。" : "");
 };
-setupPwa();
+setupPwa(()=>persist(review?savedGame:game));
 const board = new BoardView(get("board"), activate, inspect);
 get("eye-demo").onclick=()=>board.demonstrateEye();
 get("eye-own-first").onclick=()=>board.setEyeSide(false);
@@ -63,12 +63,12 @@ function stop() {
   auto = null;
   get("auto").textContent = "自动回放";
 }
-function persist() {
+function persist(position:Go=game) {
   try {
     localStorage.setItem(
       "yiyigo-v1",
       JSON.stringify({
-        sgf: serializeSGF(game),
+        sgf: serializeSGF(position),
         opponent: opponent.value,
       }),
     );
@@ -77,6 +77,7 @@ function persist() {
     saveFailed = true;
   }
   msg(statusText);
+  return !saveFailed;
 }
 function ping() { if(sound)void stoneSound.play(); }
 function local(i: number) {

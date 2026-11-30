@@ -3,7 +3,7 @@ interface InstallPrompt extends Event {
   userChoice:Promise<{outcome:'accepted'|'dismissed'}>;
 }
 /** Registration is production-only. New versions wait for an explicit update. */
-export function setupPwa(){
+export function setupPwa(saveBeforeUpdate:()=>boolean){
   const install=document.getElementById('pwa-install') as HTMLButtonElement;
   const update=document.getElementById('pwa-update') as HTMLButtonElement;
   const status=document.getElementById('pwa-status')!;
@@ -21,7 +21,11 @@ export function setupPwa(){
   };
   update.onclick=()=>{
     if(!registration?.waiting)return;
-    if(!confirm('更新会重新打开应用。自由对局已自动保存；教学和名局回放会回到初始页面。现在更新？'))return;
+    if(!confirm('更新会保存自由对局并重新打开应用；教学和名局回放会回到初始页面。现在更新？'))return;
+    if(!saveBeforeUpdate()){
+      status.textContent='自由对局保存失败，已取消更新。请先返回自由对弈导出棋谱，再重试。';return;
+    }
+    if(!registration.waiting)return;
     reloading=true;registration.waiting.postMessage({type:'ACTIVATE_UPDATE'});
   };
   if(!import.meta.env.PROD){status.textContent='开发预览不启用离线缓存；生产构建支持安装与离线使用。';return;}

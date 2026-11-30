@@ -155,3 +155,10 @@
 更新安装完成后保持 waiting，由用户确认“更新并重新打开”后激活，不自动中断棋局。只清理本应用 scope 下的旧版本缓存，不动其他应用缓存或 localStorage。首次缓存失败仍允许在线使用并展示失败提示。支持浏览器安装事件与 iOS 手动添加说明；开发模式不启用离线缓存。
 
 接口参考：[MDN Service Worker 生命周期](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers)、[清单 scope](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/scope)、[音频缓冲区音源](https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode)。
+
+
+### 发布后审查修复：存档、缓存与音频竞争
+
+用户确认 PWA 更新后，必须重新保存当前自由对局并检查写入结果；处于教学/回放时保存 `savedGame`，不保存当前教学盘。存档写入失败则阻止激活刷新，并提示先导出自由对局。更新激活发现同作用域多窗口时保留旧版本缓存，允许旧页面离线请求旧哈希资源；后续仅剩一个窗口时的激活再清理旧缓存。不会自动刷新其他窗口。
+
+棋谱网络成功与缓存写入成功独立：即使 Cache API 无法打开、写入或清理配额，成功的在线响应仍返回给用户，不会变成 503 或倒退到旧棋谱。网络失败时才尝试离线副本。音频请求携带代次，静音/销毁使未完成的异步恢复失效；并发淘汰立即移除音源，不依赖稍后到达的 ended 事件。
