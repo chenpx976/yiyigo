@@ -485,6 +485,21 @@ get("auto").onclick = () => {
     if (kifu && cursor >= kifu.moves.length) stop();
   }, 900);
 };
+document.addEventListener('keydown', event => {
+  if (!review || lessonReturn || !kifu || event.defaultPrevented || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector('dialog[open]')) return;
+  const target = event.target;
+  if (target instanceof Element) {
+    if (target.closest('input, select, textarea, a, [contenteditable]:not([contenteditable="false"]), .board-hits')) return;
+    const button = target.closest('button');
+    if (button && !['review-tab', 'prev', 'next', 'auto'].includes(button.id)) return;
+  }
+  const id = event.key === 'ArrowLeft' ? 'prev' : event.key === 'ArrowRight' ? 'next' : event.key === ' ' ? 'auto' : null;
+  if (!id) return;
+  event.preventDefault();
+  if (id === 'auto' && event.repeat) return;
+  get<HTMLButtonElement>(id).click();
+});
 get<HTMLInputElement>("import").onchange = async (event) => {
   const input = event.currentTarget as HTMLInputElement,
     file = input.files?.[0];
