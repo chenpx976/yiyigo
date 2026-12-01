@@ -38,6 +38,7 @@ let auto: ReturnType<typeof setInterval> | null = null,
   requestId = 0,
   recordLoader = new RecordLoader(),
   sound = false;
+let pendingSeek: { frame: number; target: number; record: Kifu } | null = null;
 const stoneSound=new StoneSound();
 let saveFailed = false;
 let statusText = get("status").textContent || "";
@@ -59,9 +60,13 @@ function cancelBot() {
   worker = null;
 }
 function stop() {
-  if (auto) clearInterval(auto);
+  if (pendingSeek) cancelAnimationFrame(pendingSeek.frame);
+  pendingSeek = null;
+  if (auto) {
+    clearInterval(auto);
+    get("auto").textContent = "自动回放";
+  }
   auto = null;
-  get("auto").textContent = "自动回放";
 }
 function persist(position:Go=game) {
   try {
@@ -161,7 +166,11 @@ function update(animate = false) {
   timeline.disabled = !canReplay;
   if (review && kifu) {
     timeline.value = String(cursor);
-    get("review-count").textContent = `第 ${cursor} / ${kifu.moves.length} 手`;
+    const progress = `第 ${cursor} / ${kifu.moves.length} 手`;
+    timeline.setAttribute('aria-valuetext', progress);
+    get("review-count").textContent = progress;
+  } else {
+    timeline.removeAttribute('aria-valuetext');
   }
   const focus = selected >= 0 ? selected : game.history.at(-1)?.move;
   if (focus != null) inspect(focus);
@@ -380,6 +389,13 @@ function seek(v: number, animate = false) {
   selected = -1;
   update(animate);
 }
+function flushSeek() {
+  const pending = pendingSeek;
+  if (!pending) return;
+  cancelAnimationFrame(pending.frame);
+  pendingSeek = null;
+  if (kifu === pending.record) seek(pending.target);
+}
 async function loadRecord() {
   if (!review) return;
   stop();
@@ -440,18 +456,23 @@ get("play-tab").onclick = () => {
 };
 games.onchange = () => void loadRecord();
 get("prev").onclick = () => {
+  flushSeek();
   stop();
   seek(cursor - 1, true);
 };
 get("next").onclick = () => {
+  flushSeek();
   stop();
   seek(cursor + 1, true);
 };
 timeline.oninput = () => {
   stop();
-  seek(Number(timeline.value));
+  if (!review || !kifu) return;
+  pendingSeek = { frame: requestAnimationFrame(flushSeek), target: Number(timeline.value), record: kifu };
 };
+timeline.onchange = flushSeek;
 get("auto").onclick = () => {
+  flushSeek();
   if (auto) {
     stop();
     return;

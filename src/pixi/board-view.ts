@@ -57,6 +57,7 @@ export class BoardView {
     this.ready = true;
     this.hits.className = 'board-hits';
     this.hits.setAttribute('role','group');this.hits.setAttribute('aria-label','围棋棋盘');
+    this.hits.setAttribute('aria-description','方向键移动，Home 和 End 移至行首行尾，Ctrl 加 Home 或 End 移至棋盘首尾，回车选择或落子，Escape 取消选择。');
     this.host.append(this.hits);
     this.resizeObserver = new ResizeObserver(()=>this.resize());this.resizeObserver.observe(this.host);
     this.intersectionObserver = new IntersectionObserver(entries=>{this.visible=entries[0].isIntersecting;this.visibility();});this.intersectionObserver.observe(this.host);
@@ -188,10 +189,15 @@ export class BoardView {
       this.hits.replaceChildren();this.buttons=[];this.focusIndex=0;
       for(let i=0;i<n*n;i++){
         const button=document.createElement('button');button.type='button';button.className='intersection';
+        Object.assign(button.style,{left:`${(i%n+.5)/span*100}%`,top:`${(Math.floor(i/n)+.5)/span*100}%`,width:`${100/span}%`,height:`${100/span}%`});
+        button.tabIndex=i===this.focusIndex?0:-1;
         button.onclick=()=>{this.eyeDemo=null;this.onPlay(i);this.paintHints();this.draw();};
         button.onpointerenter=e=>{if(e.pointerType==='mouse'){this.focus(i);this.onInspect(i);}};
         button.onpointerleave=e=>{if(e.pointerType==='mouse'&&!(e.relatedTarget instanceof Node&&this.hits.contains(e.relatedTarget)))this.focus(this.pinned);};
-        button.onfocus=()=>{this.focusIndex=i;this.buttons.forEach((b,j)=>b.tabIndex=j===i?0:-1);this.focus(i);this.onInspect(i);};
+        button.onfocus=()=>{
+          if(this.focusIndex!==i){this.buttons[this.focusIndex].tabIndex=-1;button.tabIndex=0;this.focusIndex=i;}
+          this.focus(i);this.onInspect(i);
+        };
         button.onkeydown=e=>{
           if(e.key==='Escape'){this.eyeDemo=null;this.pinned=-1;this.focus(-1);return;}
           const x=i%n,y=Math.floor(i/n);let next=i;
@@ -199,6 +205,8 @@ export class BoardView {
           else if(e.key==='ArrowRight')next=y*n+Math.min(n-1,x+1);
           else if(e.key==='ArrowUp')next=Math.max(0,y-1)*n+x;
           else if(e.key==='ArrowDown')next=Math.min(n-1,y+1)*n+x;
+          else if(e.key==='Home')next=e.ctrlKey?0:y*n;
+          else if(e.key==='End')next=e.ctrlKey?n*n-1:y*n+n-1;
           else return;
           e.preventDefault();this.buttons[next].focus();
         };
@@ -206,9 +214,8 @@ export class BoardView {
       }
     }
     this.buttons.forEach((button,i)=>{
-      Object.assign(button.style,{left:`${(i%n+.5)/span*100}%`,top:`${(Math.floor(i/n)+.5)/span*100}%`,width:`${100/span}%`,height:`${100/span}%`});
-      button.tabIndex=i===this.focusIndex?0:-1;
-      button.setAttribute('aria-label',`${coord(i,n)} ${this.game.board[i]===1?'黑棋':this.game.board[i]===2?'白棋':'空点'}`);
+      const label=`${coord(i,n)} ${this.game.board[i]===1?'黑棋':this.game.board[i]===2?'白棋':'空点'}`;
+      if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
     });
   }
   destroy() {

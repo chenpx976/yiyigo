@@ -1,0 +1,38 @@
+{
+  "samples": [
+    {
+      "draws": 1,
+      "styles": 0,
+      "labels": 11,
+      "tabStops": 0
+    },
+    {
+      "draws": 1,
+      "styles": 0,
+      "labels": 11,
+      "tabStops": 0
+    },
+    {
+      "draws": 1,
+      "styles": 0,
+      "labels": 11,
+      "tabStops": 0
+    },
+    {
+      "draws": 1,
+      "styles": 0,
+      "labels": 11,
+      "tabStops": 0
+    },
+    {
+      "draws": 1,
+      "styles": 0,
+      "labels": 11,
+      "tabStops": 0
+    }
+  ],
+  "errors": [],
+  "backend": "SwiftShader",
+  "motion": "reduce",
+  "input": "six synchronous input events, 19x19 record, move 140 to 150"
+}
