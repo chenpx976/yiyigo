@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {wholeConnectionSection,wholeConnectionDistance,wholeSurfaceDistance,type WholeConnection} from '../src/connection-envelope';
 import {ellipsoidDistance,stoneProfile} from '../src/stone-profile';
-import {Go} from '../src/engine';
-import {createLivingSurface} from '../src/living-stones';
-import {Mesh,ShaderMaterial} from 'three';
 const near=(a:number,b:number,message='')=>assert.ok(Math.abs(a-b)<1e-9,`${message}: ${a} / ${b}`);
 
 test('whole edge is endpoint-symmetric with unequal landing and capture lifecycles',()=>{
@@ -56,22 +53,7 @@ test('every crowded stone keeps its original rounded crown',()=>{
   near(wholeSurfaceDistance([9+x,9+y,z],stones,edges),base,'crown unchanged');
  }
 });
-test('GPU edges reference both lifecycle owners and only use one geometry path',()=>{
- const game=new Go(19);game.board[180]=game.board[181]=2;
- const live=createLivingSurface(game,[],false,0,false,new Map(),new Map());
- const mesh=live.mesh.children[0] as Mesh,material=mesh.material as ShaderMaterial;
- const data=material.uniforms.uData.value.image.data as Float32Array;
- // Two nodes followed by their one solid edge; addresses are vec4 records.
- const link=40;
- for(const index of [link+6,link+7]){
-  const node=data[index]*4;assert.equal(data[node+4],0);assert.equal(data[node+5],2);
- }
- assert.notEqual(data[link+6],data[link+7]);
- assert.ok(!material.fragmentShader.includes('legacySolidField'));
- assert.ok(!material.fragmentShader.includes('uEnvelopePrototype'));
- assert.ok(material.fragmentShader.includes('wholeConnectionSection'));
- live.dispose();
-});
+
 
 test('opposed competition yields at each actual crossing without manufacturing a central node',()=>{
  const edge:WholeConnection={a:[0,0],b:[3,0],solid:false,crossings:[{t:1/3,amount:1},{t:2/3,amount:1}]};

@@ -1,5 +1,5 @@
 import { analyzeEyes, previewEyeAttack, type EyeAttack, type EyeAnalysis } from "../eye-shapes";
-import { Go, type Cell } from '../engine';
+import { Go } from '../engine';
 import { coord } from '../position';
 import { surfaceModel, type SurfaceModel } from '../surface-model';
 import { analyzeConnections, type ConnectionState } from '../connection-state';
@@ -13,7 +13,6 @@ import { PixiPerformance } from './pixi-performance';
 export class BoardView {
   private renderer = new PixiBoardRenderer();
   private game = new Go(9);
-  private previous: Cell[] = [];
   private key = '';
   private selected = -1;
   private pinned = -1;
@@ -82,7 +81,6 @@ export class BoardView {
     const key=`${game.n}:${game.turn}:${game.board.join('')}`;
     const resized=game.n!==this.game.n;
     const changed=key!==this.key;
-    const previous=this.previous;
     this.eyeDemo=null;
     this.game=game;this.selected=selected;this.pinned=selected;this.interactive=interactive;
     if(resized){this.connections.clear();this.surfaces.clear();}
@@ -93,17 +91,17 @@ export class BoardView {
     }
     this.influence.update(game,this.time,moving);
     if(!moving&&changed)this.time=this.deadline;
-    this.model=surfaceModel(game,selected,previous,moving,this.time,!this.reduced.matches,this.connections,this.surfaces,
+    this.model=surfaceModel(game,selected,moving,this.time,!this.reduced.matches,this.connections,this.surfaces,
       changed?(moving?'retarget':'reset'):'sample',this.analysis);
     if(moving)this.deadline=this.time+.72;
     else if(changed)this.deadline=this.time;
-    this.previous=game.board.slice();this.key=key;
+    this.key=key;
     this.renderer.setView(game.n,[(game.n-1)/2,(game.n-1)/2],game.n+1);
     this.buildHits();this.paintHints();this.resize();this.draw();
     this.host.dataset.stoneCount=String(game.board.filter(Boolean).length);
   }
   private rebuild(animate:boolean,mode:'sample'|'reset') {
-    this.model=surfaceModel(this.game,this.selected,this.previous,animate,this.time,!this.reduced.matches,this.connections,this.surfaces,mode,this.analysis);
+    this.model=surfaceModel(this.game,this.selected,animate,this.time,!this.reduced.matches,this.connections,this.surfaces,mode,this.analysis);
   }
   private hint(i:number) {
     let result=this.previews.get(i);if(!result){result=previewMove(this.game,i,this.cuts);this.previews.set(i,result);}return result;

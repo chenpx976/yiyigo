@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stoneProfile as stone, ellipsoidDistance } from '../src/stone-profile';
 import { attachmentRoot, wholeConnectionSection as section, wholeSurfaceDistance } from '../src/connection-envelope';
-import { Go } from '../src/engine';
-import { createLivingSurface } from '../src/living-stones';
-import { Mesh, ShaderMaterial } from 'three';
 
 test('production attachment matches the body section and tangent at both roots',()=>{
  for(const solid of [true,false])for(const length of solid?[1]:[Math.SQRT2,2,3])for(const strength of [.2,.5,.9])for(const life of [.02,.2,.7,1]){
@@ -44,17 +41,7 @@ test('virtual shoulders converge monotonically to a thin, lowered volumetric wai
   assert.ok(waist.halfHeight<waist.width*.6);
  }
 });
-test('one shared 3D field supplies the colour and depth passes',()=>{
- const game=new Go(19);game.board[180]=game.board[182]=1;
- const live=createLivingSurface(game,[],false,0,true,new Map(),new Map());
- assert.equal(live.mesh.children.length,1);
- const mesh=live.mesh.children[0] as Mesh;
- const color=mesh.material as ShaderMaterial,shadow=mesh.customDepthMaterial as ShaderMaterial;
- assert.equal(color.fragmentShader,shadow.fragmentShader);
- assert.equal(color.uniforms.uData,shadow.uniforms.uData);
- live.setTime(1.35);assert.equal(shadow.uniforms.uTime.value,1.35);
- live.dispose();
-});
+
 
 test('pressure and fading preserve contact tangency instead of scaling a tube inside the stone',()=>{
  for(const solid of [false,true])for(const visibility of [.05,.3,.7,1])for(const pressure of [0,.5,1]){

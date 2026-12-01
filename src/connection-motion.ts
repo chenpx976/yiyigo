@@ -12,9 +12,3 @@ export function cutEnvelope(gap:number,offset:number,length:number){
   opening:smooth(.35,1,gap)*length*.45,
  };
 }
-export const connectionMotionGLSL = `
-float connectionEase(float progress,bool merging){return smoothstep(merging?.22:0.,1.,progress);}
-vec2 cutEnvelope(float gap,float offset,float len){
- return vec2(1.-.96*smoothstep(0.,.36,gap)*exp(-pow(offset/.16,2.)),smoothstep(.35,1.,gap)*len*.45);
-}
-`;

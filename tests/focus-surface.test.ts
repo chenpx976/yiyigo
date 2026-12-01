@@ -44,7 +44,7 @@ test("surface focus reveals only the actual block and rapid switching settles li
   for (const color of [1, 2] as const) {
     const { game, ownFocus, enemyFocus, emptyFocus, ownKey, enemyKey, distantKey } = scene(color), state = cache();
     const boardBefore = JSON.stringify(game);
-    const initial = surfaceModel(game, -1, [], false, 0, true, state.connections, state.surfaces);
+    const initial = surfaceModel(game, -1, false, 0, true, state.connections, state.surfaces);
     const bodies = structuredClone([...state.surfaces]);
     assert.equal(state.connections.get(ownKey)!.toVisibility, 0);
     assert.equal(state.connections.get(enemyKey)!.toVisibility, 0);
@@ -52,7 +52,7 @@ test("surface focus reveals only the actual block and rapid switching settles li
     const toneBefore = [...state.connections.get(ownKey)!.to];
     assert.equal(surfaceUpdateMode(game, state.surfaces, false, true), "sample");
 
-    const focused = surfaceModel(game, ownFocus, game.board, false, 1, true, state.connections, state.surfaces);
+    const focused = surfaceModel(game, ownFocus, false, 1, true, state.connections, state.surfaces);
     assert.equal(state.connections.get(ownKey)!.toVisibility, 1);
     assert.equal(state.connections.get(enemyKey)!.toVisibility, 0);
     assert.equal(state.connections.get(distantKey)!.toVisibility, 0, "focus never reveals a distant same-color block");
@@ -65,7 +65,7 @@ test("surface focus reveals only the actual block and rapid switching settles li
 
     // Moving focus within the same real block must not restart the reveal clock.
     const clocks = new Map([...state.connections].map(([key, link]) => [key, link.start]));
-    surfaceModel(game, point(9, 8), game.board, false, 1.1, true, state.connections, state.surfaces);
+    surfaceModel(game, point(9, 8), false, 1.1, true, state.connections, state.surfaces);
     for (const [key, link] of state.connections) assert.equal(link.start, clocks.get(key));
     assert.ok(sampleVisibility(state.connections.get(ownKey)!, 1.1) > 0);
     assert.ok(sampleVisibility(state.connections.get(ownKey)!, 1.1) < 1);
@@ -75,7 +75,7 @@ test("surface focus reveals only the actual block and rapid switching settles li
         tone: sampleConnection(link, time), visibility: sampleVisibility(link, time),
         target: link.toVisibility, start: link.start,
       }]));
-      const model = surfaceModel(game, focus, game.board, false, time, true, state.connections, state.surfaces);
+      const model = surfaceModel(game, focus, false, time, true, state.connections, state.surfaces);
       for (const [key, link] of state.connections) {
         assert.deepEqual(sampleConnection(link, time), before.get(key)!.tone);
         assert.equal(sampleVisibility(link, time), before.get(key)!.visibility);
@@ -88,8 +88,8 @@ test("surface focus reveals only the actual block and rapid switching settles li
       assert.equal(game.board[emptyFocus], 0);
       assert.equal(state.connections.get(distantKey)!.toVisibility, 0);
     }
-    const settled = surfaceModel(game, -1, game.board, false, 3, true, state.connections, state.surfaces);
-    const clean = cache(), rebuilt = surfaceModel(game, -1, [], false, 3, true, clean.connections, clean.surfaces);
+    const settled = surfaceModel(game, -1, false, 3, true, state.connections, state.surfaces);
+    const clean = cache(), rebuilt = surfaceModel(game, -1, false, 3, true, clean.connections, clean.surfaces);
     assert.deepEqual(samples(state, 3), samples(clean, 3), "no stale material survives repeated focus reversals");
     assert.equal(settled.primitives.length, rebuilt.primitives.length);
     assert.ok([...state.connections.values()].every(link => sampleVisibility(link, 3) === 0));
@@ -101,14 +101,14 @@ test("surface focus reveals only the actual block and rapid switching settles li
 test("focus changes during landing preserve all stone and solid-link lifecycle origins", () => {
   for (const color of [1, 2] as const) {
     const { game, ownFocus, enemyFocus } = scene(color), state = cache();
-    surfaceModel(game, -1, [], true, 0, true, state.connections, state.surfaces);
+    surfaceModel(game, -1, true, 0, true, state.connections, state.surfaces);
     const bodies = structuredClone([...state.surfaces]);
     assert.ok(bodies.some(([, node]) => node.type === 1), "the scene includes solid links as well as stone bodies");
     assert.ok(bodies.every(([, node]) => node.from === 0 && node.to === 1 && node.start === 0));
     for (const [time, focus] of [[.08, ownFocus], [.16, enemyFocus], [.24, -1], [.32, ownFocus], [.8, -1]]) {
       const lives = new Map([...state.surfaces].map(([key, node]) => [key, sampleSurface(node, time)]));
       assert.equal(surfaceUpdateMode(game, state.surfaces, false, true), "sample");
-      surfaceModel(game, focus, game.board, false, time, true, state.connections, state.surfaces);
+      surfaceModel(game, focus, false, time, true, state.connections, state.surfaces);
       assert.deepEqual([...state.surfaces], bodies);
       for (const [key, node] of state.surfaces) assert.equal(sampleSurface(node, time), lives.get(key));
     }
@@ -119,13 +119,13 @@ test("focus changes during landing preserve all stone and solid-link lifecycle o
 test("initial focus and reduced-motion focus resolve immediately through the reset path", () => {
   for (const color of [1, 2] as const) {
     const { game, ownFocus, enemyFocus, emptyFocus, ownKey, enemyKey } = scene(color), state = cache();
-    surfaceModel(game, ownFocus, [], false, 0, true, state.connections, state.surfaces);
+    surfaceModel(game, ownFocus, false, 0, true, state.connections, state.surfaces);
     assert.equal(sampleVisibility(state.connections.get(ownKey)!, 0), 1);
     assert.equal(sampleVisibility(state.connections.get(enemyKey)!, 0), 0);
-    surfaceModel(game, enemyFocus, game.board, false, .1, false, state.connections, state.surfaces);
+    surfaceModel(game, enemyFocus, false, .1, false, state.connections, state.surfaces);
     assert.equal(sampleVisibility(state.connections.get(ownKey)!, .1), 0);
     assert.equal(sampleVisibility(state.connections.get(enemyKey)!, .1), 1);
-    surfaceModel(game, emptyFocus, game.board, false, .2, false, state.connections, state.surfaces);
+    surfaceModel(game, emptyFocus, false, .2, false, state.connections, state.surfaces);
     assert.ok([...state.connections.values()].every(link => sampleVisibility(link, .2) === 0));
     assert.ok([...state.surfaces.values()].every(node => sampleSurface(node, .2) === 1));
   }

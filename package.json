@@ -14,9 +14,6 @@
     "preview": "vite preview --host 127.0.0.1 --port 4174 --strictPort",
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "node --test --test-concurrency=1 browser/acceptance.test.mjs",
-    "test:babylon": "node --test browser/babylon-compare.test.mjs",
-    "test:surface": "YIYIGO_COMPARE_SURFACE=1 node --test browser/babylon-compare.test.mjs",
-    "test:surface:accuracy": "node --test browser/surface-accuracy.test.mjs",
     "check": "npm run typecheck && npm test && vite build",
     "test:qi-mai": "node --import tsx --test tests/qi-mai-corpus.test.ts tests/case-atlas.test.ts tests/visual-atlas.test.ts tests/whole-connection.test.ts tests/surface-reset.test.ts tests/stone-body.test.ts tests/thread-route.test.ts",
     "deploy:pages": "npm run check && node scripts/deploy-pages.mjs",
@@ -25,18 +22,15 @@
     "test:pwa": "npm run build && node --test browser/replies-pwa.test.mjs"
   },
   "dependencies": {
-    "three": "0.187.0",
-    "pixi.js": "8.23.0",
     "earcut": "3.0.2",
+    "pixi.js": "8.23.0",
     "polygon-clipping": "0.15.7",
     "stats.js": "0.17.0"
   },
   "devDependencies": {
-    "@babylonjs/core": "9.38.0",
     "@types/earcut": "3.0.0",
     "@types/node": "^24.0.0",
     "@types/stats.js": "0.17.4",
-    "@types/three": "0.187.0",
     "playwright": "1.65.1",
     "tsx": "^4.20.0",
     "typescript": "5.9.3",

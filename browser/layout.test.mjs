@@ -18,9 +18,5 @@ test('board-first layout, dialogs, focus mode and mobile controls', {timeout:900
  await page.screenshot({path:'artifacts/layout-review.png',fullPage:true});
  await page.click('[data-dialog="record-dialog"]');assert.ok(await page.locator('#source').isVisible());await page.screenshot({path:'artifacts/layout-record-dialog.png'});await page.keyboard.press('Escape');
  for(const [width,height] of [[390,844],[360,740],[768,1024]]){await page.setViewportSize({width,height});assert.ok(await fits(),`${width} review controls fit`);await page.screenshot({path:`artifacts/layout-${width}-review.png`,fullPage:true});await page.click('#play-tab');assert.ok(await fits(),`${width} play controls fit`);await page.screenshot({path:`artifacts/layout-${width}-play.png`,fullPage:true});await page.click('#review-tab');}
- await page.setViewportSize({width:1280,height:1000});
- for(const [name,path,ready] of [['atlas','/dev/case-atlas.html','#status'],['roots','/dev/connection-lab.html?case=hub','#status'],['side','/dev/connection-lab.html?case=jump&angle=side','#status'],['rapid','/dev/transition-review.html?mode=rapid&phase=100','#verification']]){
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`+path);await page.waitForFunction(s=>document.querySelector(s)?.textContent.length>0,ready);await page.screenshot({path:`artifacts/layout-check-${name}.png`,fullPage:true});
- }
  assert.deepEqual(errors,[]);
 });

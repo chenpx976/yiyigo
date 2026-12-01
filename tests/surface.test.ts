@@ -1,13 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stoneProfile } from "../src/stone-profile";
 import { Go } from "../src/engine";
 import { surfaceModel } from "../src/surface-model";
 import { wholeSurfaceDistance } from "../src/connection-envelope";
 import { updateConnections } from "../src/connection-state";
 import type { ConnectionState } from "../src/connection-state";
 function model(g: Go) {
-  return surfaceModel(g, -1, [], false, 0, false, new Map());
+  return surfaceModel(g, -1, false, 0, false, new Map());
 }
 function physicalDistance(g: Go, x: number, y: number) {
  const ps=model(g).primitives.filter(p=>p.data[5]===1);
@@ -57,11 +56,11 @@ test("virtual to real connection changes topology, and capture leaves no orphan 
   const states = new Map<string, ConnectionState>();
   updateConnections(g, states, 0, false);
   g.board[41] = 1;
-  let result = surfaceModel(g, -1, [], true, 1, true, states);
+  let result = surfaceModel(g, -1, true, 1, true, states);
   assert.equal(result.primitives.filter((p) => p.data[4] === 1).length, 2);
   assert.ok([...states.values()].every((s) => s.to[0] === 0));
   g.board[40] = 0;
-  result = surfaceModel(g, -1, [], true, 1.1, true, states);
+  result = surfaceModel(g, -1, true, 1.1, true, states);
   assert.equal(result.primitives.filter((p) => p.data[4] === 2).length, 0);
 });
 test("spatial bins do not omit primitive support at tile borders or mix colors", () => {

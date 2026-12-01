@@ -42,7 +42,7 @@ async function session(t, { motion = "reduce", url = origin, init, expectedConso
 }
 async function ready(page, count = 0) {
   await page.waitForFunction(n => document.querySelector("#board")?.dataset.stoneCount === String(n), count);
-  assert.equal(await page.locator("#board").getAttribute("data-renderer"), page.url().includes("/browser/board-fixture.html") ? "three-webgl-pbr" : "pixi-webgl");
+  assert.equal(await page.locator("#board").getAttribute("data-renderer"), "pixi-webgl");
   await page.locator("#board canvas").waitFor({ state: "visible" });
 }
 async function text(page, selector, expected) {
@@ -473,139 +473,6 @@ test("real Worker moves once, and delayed computed replies cannot mutate a new g
   await releaseReply(page);
   assert.deepEqual(await recordState(page), reviewing, "obsolete bot reply polluted review");
   assert.ok(await page.evaluate(() => window.__workerTiming.terminated >= 2));
-});
-
-test("historical Three BoardView limits breathing, caches shadows and resumes after interaction or viewport return", { timeout: 90_000 }, async t => {
-  const page = await session(t, { motion: "no-preference", url: `${origin}/browser/board-fixture.html` });
-  await ready(page);
-  const budget = await page.evaluate(() => {
-    const renderer = window.boardFixture.board.renderer;
-    return { width: renderer.domElement.width, height: renderer.domElement.height, ratio: renderer.getPixelRatio() };
-  });
-  assert.ok(budget.width * budget.height <= 1_500_000, `framebuffer exceeds 1.5M pixels: ${JSON.stringify(budget)}`);
-  assert.ok(budget.ratio <= 1.5, `renderer exceeds 1.5 DPR: ${budget.ratio}`);
-  await page.evaluate(() => window.boardFixture.play(40, 1));
-  await page.waitForFunction(() => window.boardFixture.board.frame === 0 && window.boardFixture.board.lastTime === 0, null, { timeout: 30_000 });
-  const idle = await page.evaluate(async () => {
-    const fixture = window.boardFixture, before = { draws: fixture.draws, clock: fixture.board.clock };
-    // This interval measures the absence of work after observed quiescence.
-    await new Promise(resolve => setTimeout(resolve, 400));
-    return { before, after: { draws: fixture.draws, clock: fixture.board.clock } };
-  });
-  assert.deepEqual(idle.after, idle.before, "a settled isolated stone must not schedule or draw idle frames");
-  const shadows = await page.evaluate(() => {
-    const fixture = window.boardFixture, before = fixture.shadowDraws;
-    fixture.board.draw(); fixture.board.draw(); fixture.board.draw();
-    const cached = fixture.shadowDraws;
-    fixture.play(41, 2);
-    return { before, cached, changed: fixture.shadowDraws };
-  });
-  assert.ok(shadows.before > 0, "fixture must observe actual shadow draw callbacks");
-  assert.equal(shadows.cached, shadows.before, "static redraws must reuse the settled shadow map");
-  assert.ok(shadows.changed > shadows.cached, "changed geometry must refresh its actual shadow map");
-
-  await page.evaluate(() => window.boardFixture.load('(;GM[1]FF[4]SZ[9]AB[dd][ee])'));
-  await ready(page, 2);
-  await page.waitForFunction(() => [...window.boardFixture.board.connections.values()].some(state => state.link.kind !== "solid" && state.to[0] > 0));
-  const breathing = await page.evaluate(() => ({ draws: window.boardFixture.draws, clock: window.boardFixture.board.clock }));
-  await page.waitForFunction(before => window.boardFixture.draws >= before.draws + 3 && window.boardFixture.board.clock > before.clock, breathing);
-  await page.waitForFunction(() => window.boardFixture.board.frame === 0 && window.boardFixture.board.lastTime === 0, null, { timeout: 10_000 });
-  const restedLinks = await page.evaluate(async () => {
-    const fixture = window.boardFixture, before = { draws: fixture.draws, clock: fixture.board.clock };
-    await new Promise(resolve => setTimeout(resolve, 400));
-    return { before, after: { draws: fixture.draws, clock: fixture.board.clock } };
-  });
-  assert.deepEqual(restedLinks.after, restedLinks.before, "visible virtual links must stop after their decorative breathing budget expires");
-  await page.evaluate(() => { window.boardFixture.originalResources = window.boardFixture.resources(); });
-  for (const index of [30, 40, 31, 0, 30]) await page.locator("#board .intersection").nth(index).hover();
-  await page.mouse.move(1000, 900);
-  assert.equal(await page.evaluate(() => {
-    const fixture = window.boardFixture, current = fixture.resources();
-    return current.length === fixture.originalResources.length && current.every((resource, index) => resource === fixture.originalResources[index]);
-  }), true, "pointer focus must preserve the live object, geometry, materials and GPU textures");
-  const renewed = await page.evaluate(() => ({ draws: window.boardFixture.draws, clock: window.boardFixture.board.clock }));
-  await page.waitForFunction(before => window.boardFixture.draws >= before.draws + 3 && window.boardFixture.board.clock > before.clock, renewed);
-  await page.mouse.wheel(0, 1400);
-  await page.waitForFunction(() => document.querySelector("#board").getBoundingClientRect().bottom < 0 && window.boardFixture.board.frame === 0);
-  const offscreen = await page.evaluate(async () => {
-    const fixture = window.boardFixture, before = { draws: fixture.draws, clock: fixture.board.clock };
-    await new Promise(resolve => setTimeout(resolve, 400));
-    return { before, after: { draws: fixture.draws, clock: fixture.board.clock } };
-  });
-  assert.deepEqual(offscreen.after, offscreen.before, "offscreen virtual links must stop drawing and advancing animation");
-  await page.locator("#board").scrollIntoViewIfNeeded();
-  await page.waitForFunction(before => window.boardFixture.draws >= before.draws + 3 && window.boardFixture.board.clock > before.clock, offscreen.after);
-  await page.waitForFunction(() => window.boardFixture.board.frame === 0 && window.boardFixture.board.lastTime === 0, null, { timeout: 10_000 });
-  const restedAfterReturn = await page.evaluate(async () => {
-    const fixture = window.boardFixture, before = { draws: fixture.draws, clock: fixture.board.clock };
-    await new Promise(resolve => setTimeout(resolve, 400));
-    return { before, after: { draws: fixture.draws, clock: fixture.board.clock } };
-  });
-  assert.deepEqual(restedAfterReturn.after, restedAfterReturn.before, "viewport return must renew a bounded burst rather than permanent animation");
-  t.diagnostic(JSON.stringify({ framebuffer: budget, idle, shadows, restedLinks, offscreen, restedAfterReturn }));
-});
-
-test("historical Three capture retirement removes dead renderer states at its animation deadline without interaction", { timeout: 60_000 }, async t => {
-  const page = await session(t, { motion: "no-preference", url: `${origin}/browser/board-fixture.html` });
-  await ready(page);
-  const retiring = await page.evaluate(() => {
-    const fixture = window.boardFixture;
-    fixture.load('(;GM[1]FF[4]SZ[9]AB[dd][ed]AW[cd][dc][ec][fd][de]PL[W])');
-    fixture.play(40, 2);
-    const surfaces = [...fixture.board.surfaces.values()].filter(state => state.to === 0);
-    const connections = [...fixture.board.connections.values()].filter(state => state.to[0] === 0);
-    return { count: surfaces.length + connections.length, deadline: Math.max(...surfaces.map(state => state.start + .7), ...connections.map(state => state.start + .7)), captures: fixture.game.captures[2] };
-  });
-  assert.equal(retiring.captures, 2, "fixture must really capture both black stones");
-  assert.ok(retiring.count > 0, "capture must create retiring states before checking cleanup");
-  await page.waitForFunction(deadline => {
-    const board = window.boardFixture.board;
-    return board.clock >= deadline && [...board.surfaces.values()].every(state => state.to !== 0) && [...board.connections.values()].every(state => state.to[0] !== 0);
-  }, retiring.deadline, { timeout: 30_000 });
-  await stone(page, 30, "空点");
-  await stone(page, 31, "空点");
-});
-
-test("rapid transition harness restores board and same-time clean GPU image", { timeout: 90_000 }, async t => {
-  const page = await session(t, { motion: "no-preference", url: `${origin}/dev/transition-review.html?game=gu&mode=rapid&phase=100` });
-  await page.waitForFunction(() => document.querySelector("#verification")?.dataset.boardRestored !== undefined);
-  assert.equal(await page.locator("#verification").getAttribute("data-board-restored"), "true");
-  assert.equal(await page.locator("#verification").getAttribute("data-residue-pixels"), "0");
-  assert.ok(await page.locator("#event option").count() > 0, "must exercise an actual record event");
-  if (process.env.YIYIGO_BROWSER_CAPTURE === "1") await page.screenshot({ path: join(root, "artifacts/optimized-19x19-final.png") });
-});
-
-for (const name of ["local", "front", "invasion", "gu", "cho"]) {
-  test(`influence rapid ${name}: four real moves/undos restore the same-time GPU field`, { timeout: 120_000 }, async t => {
-    // The real dense shader on SwiftShader needs several seconds per round.
-    // Use a normal 720px viewport and bound each observable round separately;
-    // no skipped cases, simulated renderer, or unbounded completion wait.
-    const page = await session(t, { motion: "no-preference", viewport: { width: 1280, height: 720 }, url: `${origin}/dev/influence-review.html?case=${name}` });
-    await page.waitForFunction(() => document.querySelector("#board")?.dataset.renderer);
-    await page.locator("#rapid").click({ noWaitAfter: true });
-    for (let round = 1; round <= 4; round++) {
-      await page.waitForFunction(round => {
-        const state = document.querySelector("#readout").dataset;
-        return state.rapid === "failed" || Number(state.rounds) >= round;
-      }, round);
-    }
-    await page.waitForFunction(() => ["passed", "failed"].includes(document.querySelector("#readout")?.dataset.rapid));
-    const result = await page.locator("#readout").evaluate(node => ({ ...node.dataset, text: node.textContent }));
-    assert.equal(result.rapid, "passed", result.text);
-    assert.equal(result.rounds, "4");
-    assert.equal(result.restored, "true");
-    assert.equal(result.residuePixels, "0");
-  });
-}
-
-test("an exhausted influence fixture fails explicitly instead of passing without moves", { timeout: 45_000 }, async t => {
-  const page = await session(t, { url: `${origin}/dev/influence-review.html?case=local` });
-  // An exhausted fixture must be an explicit failure, never a vacuous pass.
-  await page.waitForFunction(() => document.querySelector("#board")?.dataset.renderer);
-  await page.locator("#move").click();
-  await page.locator("#rapid").click();
-  assert.equal(await page.locator("#readout").getAttribute("data-rapid"), "failed");
-  assert.equal(await page.locator("#readout").getAttribute("data-rounds"), "0");
 });
 
 // Opt in after a real `npm run build`; never silently substitute dev assets.

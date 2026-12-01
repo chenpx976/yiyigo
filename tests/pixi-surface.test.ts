@@ -16,7 +16,7 @@ const area = (meshes: SurfaceMeshData[]) => meshes.reduce((sum, m) => { for (let
     const [a, b, c] = Array.from(m.indices.slice(j, j + 3), i => i * 2);
     sum += Math.abs((m.positions[b] - m.positions[a]) * (m.positions[c + 1] - m.positions[a + 1]) - (m.positions[b + 1] - m.positions[a + 1]) * (m.positions[c] - m.positions[a])) / 2;
 } return sum; }, 0);
-function load(id: string) { const f = fixtures.find(f => f.id === id)!; const kifu = parseSGF(readFileSync(`public/qi-mai/${f.file}`, 'utf8')); const game = gameFromKifu(kifu), cs = new Map<string, ConnectionState>(), ss = new Map<string, SurfaceTransition>(); return { game, kifu, cs, ss, model: surfaceModel(game, -1, [], false, 0, false, cs, ss) }; }
+function load(id: string) { const f = fixtures.find(f => f.id === id)!; const kifu = parseSGF(readFileSync(`public/qi-mai/${f.file}`, 'utf8')); const game = gameFromKifu(kifu), cs = new Map<string, ConnectionState>(), ss = new Map<string, SurfaceTransition>(); return { game, kifu, cs, ss, model: surfaceModel(game, -1, false, 0, false, cs, ss) }; }
 function valid(meshes: SurfaceMeshData[]) { for (const m of meshes) {
     assert.equal(m.indices.length % 3, 0);
     assert.equal(m.normals.length, m.positions.length / 2 * 3);
@@ -32,9 +32,9 @@ test('all 64 Pixi corpus meshes contain finite unified geometry through move/cap
         const builder = new SurfaceMeshBuilder();
         valid(builder.build(model, 1, game.n));
         for (const move of kifu.moves) {
-            const old = game.board.slice();
+
             assert.equal(game.play(move.i, move.color), null);
-            const next = surfaceModel(game, -1, old, true, 1, true, cs, ss);
+            const next = surfaceModel(game, -1, true, 1, true, cs, ss);
             for (const t of [1, 1.12, 1.35, 1.7, 2])
                 valid(builder.build(next, t, game.n));
             const sampled = sampleSurfaceModel(next, 2);
@@ -62,7 +62,7 @@ test('solid-edge selection metadata cannot dirty otherwise unchanged mesh patche
 });
 
 test('optimized single-query evaluation preserves frozen silhouette and surface samples', async () => {
-    const { SurfaceMeshBuilder: ReferenceBuilder } = await import('../src/prototype/reference-pixi-surface-mesh');
+    const { SurfaceMeshBuilder: ReferenceBuilder } = await import('./reference/pixi-surface-mesh');
     for (const f of fixtures) {
         const { game, kifu, cs, ss, model } = load(f.id);
         const next = new SurfaceMeshBuilder(), previous = new ReferenceBuilder();
@@ -79,9 +79,9 @@ test('optimized single-query evaluation preserves frozen silhouette and surface 
         };
         compare(model, 1);
         for (const move of kifu.moves) {
-            const old = game.board.slice();
+
             assert.equal(game.play(move.i, move.color), null);
-            const model = surfaceModel(game, -1, old, true, 1, true, cs, ss);
+            const model = surfaceModel(game, -1, true, 1, true, cs, ss);
             for (const time of [1.12, 1.35, 2]) compare(model, time);
         }
     }

@@ -27,7 +27,7 @@ test('dense atlas preserves independent display suppression without inventing co
  for(const board of packVisualCases(items)){
   const {model}=visualAtlasModel(board);
   for(const p of board.placements){
-   const source=gameFromKifu(p.item.kifu),original=surfaceModel(source,-1,[],false,0,false,new Map(),new Map());
+   const source=gameFromKifu(p.item.kifu),original=surfaceModel(source,-1,false,0,false,new Map(),new Map());
    for(const primitive of original.primitives.filter(p=>p.data[4]===2)){
     const d=primitive.data,i=p.map(d[1]*source.n+d[0]),j=p.map(d[3]*source.n+d[2]);
     const mapped=model.primitives.find(p=>p.data[4]===2&&p.data[5]===d[5]&&p.data[1]*19+p.data[0]===i&&p.data[3]*19+p.data[2]===j);

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Go,parseSGF,gameFromKifu,links} from '../src/engine';
-import type {Color} from '../src/engine';
 import {surfaceModel} from '../src/surface-model';
 import {sampleConnection} from '../src/connection-state';
 import type {ConnectionState} from '../src/connection-state';
@@ -23,17 +22,17 @@ function verify(g:Go,checks:Check[],at:number){
 for(const c of cases)test(`气脉 SGF: ${c.id}`,()=>{
  const kifu=parseSGF(readFileSync('public/qi-mai/'+c.file,'utf8')),g=gameFromKifu(kifu);
  const cs=new Map<string,ConnectionState>(),ss=new Map<string,SurfaceTransition>();
- verify(g,c.checks,0);surfaceModel(g,-1,[],false,0,false,cs,ss);
+ verify(g,c.checks,0);surfaceModel(g,-1,false,0,false,cs,ss);
  for(const [index,m] of kifu.moves.entries()){
-  const old=g.board.slice();assert.equal(g.play(m.i,m.color),null);verify(g,c.checks,index+1);
-  const model=surfaceModel(g,-1,old,true,index+1,true,cs,ss);
+  assert.equal(g.play(m.i,m.color),null);verify(g,c.checks,index+1);
+  const model=surfaceModel(g,-1,true,index+1,true,cs,ss);
   assert.ok(model.primitives.every(p=>p.data.every(Number.isFinite)));
   const current=new Map([...cs].map(([key,s])=>[key,sampleConnection(s,index+1.12)]));
-  g.undo();surfaceModel(g,-1,[],true,index+1.12,true,cs,ss);
+  g.undo();surfaceModel(g,-1,true,index+1.12,true,cs,ss);
   for(const [key,s] of cs)if(current.has(key))assert.deepEqual(sampleConnection(s,index+1.12),current.get(key));
-  assert.equal(g.play(m.i,m.color),null);surfaceModel(g,-1,[],true,index+1.18,true,cs,ss);
+  assert.equal(g.play(m.i,m.color),null);surfaceModel(g,-1,true,index+1.18,true,cs,ss);
  }
- surfaceModel(g,-1,[],false,100,true,cs,ss);
+ surfaceModel(g,-1,false,100,true,cs,ss);
  assert.equal(ss.size,g.board.filter(Boolean).length+links(g).filter(l=>l.kind==='solid').length);
  assert.equal(cs.size,links(g).filter(l=>l.kind!=='solid').length);
 });

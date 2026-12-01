@@ -1,10 +1,11 @@
+// Frozen CPU mesh oracle for optimization equivalence; never imported by the app.
 import polygonClipping from 'polygon-clipping';
 import earcut from 'earcut';
-import { cutEnvelope, connectionEase } from '../connection-motion';
-import { attachmentRoot, wholeConnectionSection } from '../connection-envelope';
-import type { WholeConnection } from '../connection-envelope';
-import { connectionTopAt } from '../vertical-surface';
-import type { SurfaceModel } from '../surface-model';
+import { cutEnvelope, connectionEase } from '../../src/connection-motion';
+import { attachmentRoot, wholeConnectionSection } from '../../src/connection-envelope';
+import type { WholeConnection } from '../../src/connection-envelope';
+import { connectionTopAt } from './vertical-surface';
+import type { SurfaceModel } from '../../src/surface-model';
 type Point = [
     number,
     number

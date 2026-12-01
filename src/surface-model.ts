@@ -1,4 +1,4 @@
-import type { Go, Cell } from "./engine";
+import type { Go } from "./engine";
 import { updateConnections, connectionDuration, analyzeConnections } from "./connection-state";
 import type { ConnectionState, ConnectionCrossing, ConnectionAnalysis } from "./connection-state";
 import { updateSurfaces, morphDuration } from "./surface-transition";
@@ -51,7 +51,6 @@ function pruneRetiredStates(
 export function surfaceModel(
   game: Go,
   selected: number,
-  previous: Cell[],
   animate: boolean,
   time: number,
   motion: boolean,

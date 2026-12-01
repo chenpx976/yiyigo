@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { connectionTopAt } from '../src/vertical-surface';
+import { connectionTopAt } from './reference/vertical-surface';
 import { wholeConnectionDistance, wholeConnectionSection, attachmentRoot } from '../src/connection-envelope';
 import type { WholeConnection } from '../src/connection-envelope';
 

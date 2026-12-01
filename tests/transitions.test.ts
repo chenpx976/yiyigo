@@ -34,10 +34,10 @@ test("capture keeps the joined surface for shrink, then removes every retired pa
   g.board[40] = g.board[41] = g.board[43] = 1;
   const surfaces = new Map<string, SurfaceTransition>(),
     connections = new Map<string, ConnectionState>();
-  surfaceModel(g, -1, [], false, 0, false, connections, surfaces);
-  const old = g.board.slice();
+  surfaceModel(g, -1, false, 0, false, connections, surfaces);
+
   g.board[40] = g.board[41] = 0;
-  let m = surfaceModel(g, -1, old, true, 1, true, connections, surfaces);
+  let m = surfaceModel(g, -1, true, 1, true, connections, surfaces);
   assert.equal(
     m.primitives.filter((p) => p.data[4] === 0).length,
     3,
@@ -53,7 +53,7 @@ test("capture keeps the joined surface for shrink, then removes every retired pa
     m.primitives.some((p) => p.data[4] === 2),
     "virtual root retires continuously too",
   );
-  m = surfaceModel(g, -1, g.board, false, 2, true, connections, surfaces);
+  m = surfaceModel(g, -1, false, 2, true, connections, surfaces);
   assert.equal(m.primitives.length, 1);
 });
 test("virtual to solid fills without opening a false cutting gap", () => {
@@ -61,10 +61,10 @@ test("virtual to solid fills without opening a false cutting gap", () => {
   g.board[40] = g.board[42] = 1;
   const surfaces = new Map<string, SurfaceTransition>(),
     connections = new Map<string, ConnectionState>();
-  surfaceModel(g, -1, [], false, 0, false, connections, surfaces);
-  const old = g.board.slice();
+  surfaceModel(g, -1, false, 0, false, connections, surfaces);
+
   g.board[41] = 1;
-  const m = surfaceModel(g, -1, old, true, 1, true, connections, surfaces);
+  const m = surfaceModel(g, -1, true, 1, true, connections, surfaces);
   assert.equal(
     m.primitives.filter(
       (p) => p.data[4] === 1 && p.data[8] === 0 && p.data[12] === 1,
@@ -82,9 +82,9 @@ test("reduced motion resolves immediately without retained captured shapes", () 
 test('merging retains the old strand until the new real surfaces start filling',()=>{
  const g=new Go(19);g.board[180]=g.board[182]=1;
  const connections=new Map<string,ConnectionState>(),surfaces=new Map<string,SurfaceTransition>();
- surfaceModel(g,-1,[],false,0,false,connections,surfaces);
+ surfaceModel(g,-1,false,0,false,connections,surfaces);
  const strength=[...connections.values()][0].to[0];
- g.board[181]=1;surfaceModel(g,-1,[],true,1,true,connections,surfaces);
+ g.board[181]=1;surfaceModel(g,-1,true,1,true,connections,surfaces);
  const state=[...connections.values()][0];
  assert.equal(state.merging,true);
  assert.equal(sampleConnection(state,1.1)[0],strength);

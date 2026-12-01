@@ -266,9 +266,9 @@
   "errors": [],
   "idle": {
     "before": {
-      "raf": 56,
-      "draw": 380,
-      "upload": 904,
+      "raf": 62,
+      "draw": 395,
+      "upload": 925,
       "timer": 2,
       "gpu": {
         "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
@@ -278,9 +278,9 @@
       "animations": 0
     },
     "after": {
-      "raf": 56,
-      "draw": 380,
-      "upload": 904,
+      "raf": 62,
+      "draw": 395,
+      "upload": 925,
       "timer": 2,
       "gpu": {
         "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
