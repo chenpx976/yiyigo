@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-C_XOTqkv.js"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-d8WPXUpM.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/CanvasPool-CKS4Uce1.js">
   <link rel="modulepreload" crossorigin href="./assets/canvasUtils-CQKG2nea.js">
   <link rel="modulepreload" crossorigin href="./assets/init-xQkMRtoW.js">
@@ -30,7 +30,7 @@
    <div id="review-panel" hidden>
     <div id="eye-lesson-banner" hidden><strong id="eye-lesson-title"></strong><p id="eye-lesson-note"></p><button id="lesson-line-start">逐手看应对</button><div id="lesson-line-controls" hidden><p id="lesson-line-note" role="status"></p><div class="lesson-line-actions"><button id="lesson-line-prev">上一步</button><button id="lesson-line-next">下一步</button><button id="lesson-line-reset">从头看</button><button id="lesson-line-exit">返回先手对比</button></div></div><button id="eye-lesson-exit">回到原局</button></div>
     <div class="review-top"><label class="field">棋谱<select id="games"></select></label><button class="quiet" data-dialog="record-dialog">棋谱详情 ↗</button></div>
-    <div class="review-transport"><button id="prev" aria-label="上一手">←</button><button id="auto">自动回放</button><button id="next" aria-label="下一手">→</button><input type="range" id="timeline" min="0" max="1" value="0" aria-label="棋谱手数"><p id="review-count"></p></div>
+    <div class="review-transport"><button id="prev" aria-label="上一手" aria-keyshortcuts="ArrowLeft" title="上一手（←）">←</button><button id="auto" aria-keyshortcuts="Space" title="自动回放 / 暂停（空格）">自动回放</button><button id="next" aria-label="下一手" aria-keyshortcuts="ArrowRight" title="下一手（→）">→</button><input type="range" id="timeline" min="0" max="1" value="0" aria-label="棋谱手数"><p id="review-count"></p></div>
    </div>
   </aside>
   <div id="fps-panels" hidden aria-label="性能监控图表"></div><p id="fps-reading" hidden></p><p id="status" role="status" aria-live="polite">点击棋盘交叉点，落下第一颗棋子。</p>
