@@ -4,7 +4,7 @@ import {chromium} from 'playwright';
 import {createServer} from 'vite';
 test('repeated games, staged size, cancelled/new game from replay and replay boundaries',{timeout:90000},async t=>{
  const server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();t.after(()=>server.close());const browser=await chromium.launch({args:['--use-angle=metal']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];let accept=true,confirms=0;page.on('dialog',d=>{confirms++;return accept?d.accept():d.dismiss();});page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`);await page.waitForSelector('#board[data-stone-count]');
- const settings=()=>page.getByRole('button',{name:'棋局设置',exact:true}).click();
+ const settings=()=>page.getByRole('button',{name:'设置',exact:true}).click();
  for(const n of [9,13,19]){
   const previous=await page.locator('.intersection').count(),before=confirms;await settings();await page.selectOption('#size',String(n));assert.equal(confirms,before);assert.equal(await page.locator('.intersection').count(),previous);await page.click('#new');assert.equal(await page.locator('.intersection').count(),n*n);
   for(const i of [n+1,2*n+2,n+2,2*n+3,n+3,3*n+3])await page.locator('.intersection').nth(i).click();await page.click('#undo');await page.click('#undo');await page.click('#pass');assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'4');

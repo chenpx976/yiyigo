@@ -18,3 +18,5 @@ body.focus-mode .board-wrap{width:min(calc(100vw - 24px),calc(100svh - 210px))}
 #eye-comparison{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}#eye-comparison button{font-size:12px}#eye-comparison [aria-pressed="true"]{background:#d8c89b;color:#1d332b;border-color:#d8c89b}.eye-demo-bar:has(#eye-comparison:not([hidden])) p{flex-basis:100%;max-width:42rem}
 
 .lesson-line-actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.lesson-line-actions button{font-size:12px}#lesson-line-note{font-size:13px;line-height:1.7}#lesson-line-start{margin-right:8px}
+
+.pwa-settings{border-top:1px solid #ffffff20;margin-top:24px;padding-top:4px}.app-version{font-size:12px;margin:16px 0}.app-version>div{display:flex;justify-content:space-between;gap:16px;margin:10px 0}.app-version dt{color:#9db09f;flex-shrink:0}.app-version dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.pwa-actions{display:flex;flex-wrap:wrap;gap:8px}.pwa-actions button{font-size:13px}

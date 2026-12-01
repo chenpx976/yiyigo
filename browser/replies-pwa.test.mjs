@@ -37,6 +37,15 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  await page.goto(url);await page.waitForSelector('#board[data-stone-count]');
  await page.waitForFunction(()=>navigator.serviceWorker.controller);
  await page.waitForFunction(()=>document.querySelector('#pwa-status').textContent.includes('离线资源已准备好'));
+ await page.click('.header-tools [data-dialog="settings-dialog"]');
+ assert.match(await page.locator('#app-version').textContent(),/^\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}:\d{2}$/);
+ await page.click('#pwa-check');
+ await page.waitForFunction(()=>document.querySelector('#pwa-update-status').textContent.includes('最新版本'));
+ assert.equal(await page.locator('#pwa-update').isVisible(),false);
+ await page.screenshot({path:'artifacts/pwa-settings-desktop.png',fullPage:true});
+ await context.setOffline(true);await page.click('#pwa-check');
+ assert.match(await page.locator('#pwa-update-status').textContent(),/当前离线/);
+ await context.setOffline(false);await page.keyboard.press('Escape');
  const cdp=await context.newCDPSession(page);
  const manifest=await cdp.send('Page.getAppManifest');assert.deepEqual(manifest.errors,[]);
  const installability=await cdp.send('Page.getInstallabilityErrors');assert.deepEqual(installability.installabilityErrors,[]);
@@ -105,8 +114,10 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  });
  const oldTab=await context.newPage();await oldTab.goto(url);await oldTab.waitForSelector('#board[data-stone-count="2"]');
  await oldTab.evaluate(()=>window.oldTabMarker='still playing');
- revision=1;await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update();});
- await page.click('[data-dialog="settings-dialog"]');await page.waitForSelector('#pwa-update:not([hidden])');
+ revision=1;await page.click('[data-dialog="settings-dialog"]');await page.click('#pwa-check');
+ await page.waitForSelector('#pwa-update:not([hidden])');
+ await page.waitForFunction(()=>!document.querySelector('#pwa-check').disabled);
+ assert.match(await page.locator('#pwa-update-status').textContent(),/新版本已准备好/);
  assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),beforeUpdate);
  page.once('dialog',dialog=>dialog.dismiss());await page.click('#pwa-update');assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'2');
  // Updating from a lesson must save the original free game, and must stop if saving fails.

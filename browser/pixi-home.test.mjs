@@ -37,7 +37,7 @@ test('Pixi homepage: tactical fixtures, real pixels, corpus, touch, FPS and idle
  }
  await page.selectOption('#games','14');await page.waitForFunction(()=>document.querySelector('#timeline').max==='180');await page.locator('#timeline').fill('150');await page.locator('#timeline').dispatchEvent('input');
  await page.screenshot({path:'artifacts/home-pixi-19.png',fullPage:true});
- await page.getByRole('button',{name:'棋局设置',exact:true}).click();await page.check('#fps-toggle');await page.keyboard.press('Escape');assert.equal(await page.locator('#fps-panels canvas').count(),2);
+ await page.getByRole('button',{name:'设置',exact:true}).click();await page.check('#fps-toggle');await page.keyboard.press('Escape');assert.equal(await page.locator('#fps-panels canvas').count(),2);
  await page.emulateMedia({reducedMotion:'no-preference'});await page.click('#next');await page.waitForFunction(()=>/^[1-9][0-9.]* FPS/.test(document.querySelector('#fps-reading').textContent));
  await page.mouse.move(0,0);await new Promise(r=>setTimeout(r,1500));const before=await page.evaluate(()=>idleSnapshot());await new Promise(r=>setTimeout(r,1500));const after=await page.evaluate(()=>idleSnapshot());
  for(const k of ['raf','draw','upload','timer','pending'])assert.equal(after[k],before[k],`idle ${k}`);assert.equal(after.pending,0);report.idle={before,after};

@@ -12,8 +12,8 @@ test('eye regions, split preview, settings, unchanged replay and idle', {timeout
  await page.click('[data-dialog="insight-dialog"]');assert.match(await page.locator('#eye-description').textContent(),/分眼候选/);await page.keyboard.press('Escape');
  await page.locator('.intersection').nth(31).click();await page.locator('.intersection').nth(20).click();assert.equal(await page.locator('#board').getAttribute('data-two-eyes'),'true');await page.screenshot({path:'artifacts/eyes-confirmed.png',fullPage:true});
  await page.click('#undo');await page.locator('.intersection').nth(20).click();assert.equal(await page.locator('#board').getAttribute('data-two-eyes'),'false');
- await page.getByRole('button',{name:'棋局设置',exact:true}).click();await page.uncheck('#eye-hints');await page.keyboard.press('Escape');assert.equal(await page.locator('#board').getAttribute('data-eye-regions'),'0');
- await page.getByRole('button',{name:'棋局设置',exact:true}).click();await page.check('#eye-hints');await page.keyboard.press('Escape');await page.locator('.intersection').nth(20).click();
+ await page.getByRole('button',{name:'设置',exact:true}).click();await page.uncheck('#eye-hints');await page.keyboard.press('Escape');assert.equal(await page.locator('#board').getAttribute('data-eye-regions'),'0');
+ await page.getByRole('button',{name:'设置',exact:true}).click();await page.check('#eye-hints');await page.keyboard.press('Escape');await page.locator('.intersection').nth(20).click();
  await page.waitForTimeout(400);const idle=await page.evaluate(()=>idleSnapshot());await page.waitForTimeout(800);const after=await page.evaluate(()=>idleSnapshot());for(const k of ['raf','draw','upload'])assert.equal(after[k],idle[k]);
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'artifacts/eyes-mobile.png',fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
 });
