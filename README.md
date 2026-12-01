@@ -114,3 +114,9 @@ SGF 导入支持根节点 AB/AW 摆子、PL 行棋方，以及 `[]` / `[tt]` 两
 右上角“设置” → “应用与更新”使用更新时间作为版本号，格式为 `YYYY.MM.DD HH:mm:ss`（北京时间）。时间在每次生产构建时固定注入，代表当前所用版本的构建时间，不随打开页面或检查更新而变化；不同构建会触发 PWA 更新检查。
 
 点击“检查更新”联网检查并下载新版本，准备好后点击“更新并重新打开”。确认后先保存自由对局再刷新，保存失败会取消更新。不会自动刷新正在进行的棋局。生产环境支持安装和离线使用，开发服务器不启用 Service Worker；iOS 可使用 Safari 分享菜单添加到主屏幕。
+
+## 网格性能基准
+
+`npm run bench:surface` 测量古力、赵治勋、李昌镐棋谱第 150 手的冷建模、缓存检查及下一手过渡，输出原始样本、中位数和 P95。仅包含 CPU 网格工作，不包含规则分析、GPU 上传/绘制、DOM 或整页帧率；测量时不要并行运行其他测试。
+
+可用 `YIYIGO_SURFACE_BASELINE` 指定导出 `SurfaceMeshBuilder` 的旧模块，自动交替 AB/BA 测量。此次对比基线为 `991d85f`：临时将该提交的 `src/pixi/pixi-surface-mesh.ts` 放在同目录的 `.benchmark-before.ts`，运行 `YIYIGO_SURFACE_BASELINE=src/pixi/.benchmark-before.ts npm run bench:surface`，完成后删除临时文件。首轮原始测量见 `artifacts/pixi-mesh-optimization.json`；第二轮相对首轮工作区的交替测量见 `artifacts/pixi-mesh-round2.json`（记录双方源码 SHA-256）。结论和限制见 `TESTING.md`。

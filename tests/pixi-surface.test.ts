@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { gameFromKifu, parseSGF } from '../src/engine';
+import { Go, gameFromKifu, parseSGF } from '../src/engine';
 import { surfaceModel } from '../src/surface-model';
 import type { SurfaceModel } from '../src/surface-model';
 import { buildSurfaceMeshes, sampleSurfaceModel, SurfaceMeshBuilder } from '../src/pixi/pixi-surface-mesh';
@@ -84,5 +84,54 @@ test('optimized single-query evaluation preserves frozen silhouette and surface 
             const model = surfaceModel(game, -1, true, 1, true, cs, ss);
             for (const time of [1.12, 1.35, 2]) compare(model, time);
         }
+    }
+});
+
+test('spatial cache preserves border tiles through fractional shifts, resize, detail changes and clear', async () => {
+    const { SurfaceMeshBuilder: ReferenceBuilder } = await import('./reference/pixi-surface-mesh');
+    const game = new Go(9);
+    for (const i of [0, 1, 10, 20]) game.board[i] = 1;
+    game.board[21] = 2;
+    const model = surfaceModel(game, -1, false, 0, false, new Map());
+    const builder = new SurfaceMeshBuilder(), reference = new ReferenceBuilder();
+    for (const n of [9, 19, 13, 9]) for (const offset of [-.5, 0, .5]) for (const detail of [.16, .2]) {
+        const shifted: SurfaceModel = { bins: [], primitives: model.primitives.map(p => ({ ...p,
+            data: p.data.map((v, i) => i < 4 ? v + offset : v),
+        })) };
+        const a = builder.build(shifted, 1, n, detail), b = reference.build(shifted, 1, n, detail);
+        for (let color = 0; color < 2; color++) {
+            assert.deepEqual(a[color].positions, b[color].positions);
+            assert.deepEqual(a[color].indices, b[color].indices);
+            for (const key of ['normals', 'heights'] as const)
+                assert.ok(a[color][key].every((v, i) => Math.abs(v - b[color][key][i]) < 1e-5));
+        }
+        assert.equal(builder.build(shifted, 2, n, detail), a, 'unchanged mesh retains its buffers');
+        assert.equal(builder.rebuiltTiles, 0);
+    }
+    builder.clear();
+    assert.ok(builder.build(model, 1, 9).some(m => m.indices.length > 0));
+    assert.ok(builder.rebuiltTiles > 0);
+});
+
+test('dense real-game clipping preserves frozen topology and surface samples during the next move', async () => {
+    const { SurfaceMeshBuilder: ReferenceBuilder } = await import('./reference/pixi-surface-mesh');
+    for (const name of ['gu', 'cho', 'lee']) {
+        const kifu = parseSGF(readFileSync(`public/games/${name}.sgf`, 'utf8')), game = gameFromKifu(kifu);
+        for (const move of kifu.moves.slice(0, 150)) assert.equal(game.play(move.i, move.color), null);
+        const cs = new Map<string, ConnectionState>(), ss = new Map<string, SurfaceTransition>();
+        const next = new SurfaceMeshBuilder(), reference = new ReferenceBuilder();
+        const compare = (model: SurfaceModel, time: number) => {
+            const a = next.build(model, time, game.n), b = reference.build(model, time, game.n);
+            for (let color = 0; color < 2; color++) for (const key of ['positions', 'indices', 'heights', 'normals'] as const) {
+                assert.equal(a[color][key].length, b[color][key].length, `${name} ${key} length at ${time}`);
+                const epsilon = key === 'heights' || key === 'normals' ? 1e-5 : 0;
+                assert.ok(a[color][key].every((v, i) => Math.abs(v - b[color][key][i]) <= epsilon), `${name} ${key} at ${time}`);
+            }
+        };
+        compare(surfaceModel(game, -1, false, 0, true, cs, ss), 1);
+        const move = kifu.moves[150];
+        assert.equal(game.play(move.i, move.color), null);
+        const model = surfaceModel(game, -1, true, 1, true, cs, ss);
+        for (const time of [1.12, 1.35, 2]) compare(model, time);
     }
 });

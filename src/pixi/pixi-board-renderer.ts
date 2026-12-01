@@ -82,12 +82,16 @@ export class PixiBoardRenderer {
         this.app.stage.addChild(this.hints);
         this.paintGrid();
     }
-    setView(n: number, center: [
-        number,
-        number
-    ], span: number) { if (n !== this.n) this.model = null; this.n = n; this.view = [center[0] - span / 2, center[1] - span / 2, span, span]; for (const mesh of this.meshes)
-        mesh.shader!.resources.surfaceUniforms.uniforms.uView = new Float32Array(this.view); this.paintGrid(); }
-    setSize(size: number) { this.size = size; this.app.renderer.resize(size, size, 1); this.paintGrid(); }
+    setView(n: number, center: [number, number], span: number) {
+        const x = center[0] - span / 2, y = center[1] - span / 2;
+        if (n === this.n && x === this.view[0] && y === this.view[1] && span === this.view[2] && span === this.view[3]) return;
+        if (n !== this.n) this.model = null;
+        this.n = n; this.view = [x, y, span, span];
+        for (const mesh of this.meshes)
+            mesh.shader!.resources.surfaceUniforms.uniforms.uView = new Float32Array(this.view);
+        this.paintGrid();
+    }
+    setSize(size: number) { if (size === this.size) return; this.size = size; this.app.renderer.resize(size, size, 1); this.paintGrid(); }
     setHints(state: HintDisplay) { this.hintState = state; this.paintHints(); }
     private paintHints() { if (this.hintState) paintHints(this.hints, this.hintState, this.view, this.size); }
     private paintGrid() {
@@ -114,8 +118,7 @@ export class PixiBoardRenderer {
         this.rebuiltTiles = this.builder.rebuiltTiles;
         this.buildMs = performance.now() - start;
         this.builds++;
-        this.triangles = 0;
-        if (data !== this.data)
+        if (data !== this.data) {
             data.forEach((d, i) => {
                 const m = this.meshes[i];
                 m.visible = d.indices.length > 0;
@@ -124,14 +127,16 @@ export class PixiBoardRenderer {
                 m.geometry.getBuffer('aPosition').data = d.positions;
                 m.geometry.getBuffer('aNormal').data = d.normals;
                 m.geometry.indexBuffer.data = d.indices;
-                this.triangles += d.indices.length / 3;
             });
+            // A cache hit includes unchanged stone lifetimes. Focus-only and
+            // settled redraws need neither mesh nor crown-texture uploads.
+            this.stonePixels.fill(0);
+            for (const s of sampleSurfaceModel(model, time).stones)
+                this.stonePixels[(s.y * 19 + s.x) * 4 + s.color - 1] = s.life;
+            this.stoneSource.update();
+        }
         this.triangles = data.reduce((sum, d) => sum + d.indices.length / 3, 0);
         this.data = data;
-        this.stonePixels.fill(0);
-        for (const s of sampleSurfaceModel(model, time).stones)
-            this.stonePixels[(s.y * 19 + s.x) * 4 + s.color - 1] = s.life;
-        this.stoneSource.update();
         this.model = model;
         this.sampledTime = time;
     }

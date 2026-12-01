@@ -20,3 +20,28 @@ test('Pixi transitions retire captures, restore rapid undo, and release observer
  await page.evaluate(()=>pixiFixture.destroy());assert.equal(await page.locator('#board canvas').count(),0);assert.equal(await page.locator('.intersection').count(),0);
  await page.waitForTimeout(300);const counts=await page.evaluate(()=>idleSnapshot());await page.setViewportSize({width:900,height:700});await page.waitForTimeout(600);const after=await page.evaluate(()=>idleSnapshot());for(const key of ['raf','draw','upload'])assert.equal(after[key],counts[key]);assert.equal(after.pending,0);assert.deepEqual(errors,[]);
 });
+
+test('settled redraws reuse the grid and crown texture; view, size and stones still invalidate them', {timeout:60000},async t=>{
+ const server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();t.after(()=>server.close());
+ const browser=await chromium.launch({args:['--use-angle=metal']});t.after(()=>browser.close());
+ const page=await browser.newPage({reducedMotion:'reduce'});await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/browser/pixi-fixture.html`);await page.waitForFunction(()=>window.pixiFixture);
+ const result=await page.evaluate(()=>{
+  const f=window.pixiFixture;f.load('(;SZ[9]AB[dd])');
+  const r=f.board.renderer,counts={grid:0,texture:0};
+  const clear=r.grid.clear.bind(r.grid),update=r.stoneSource.update.bind(r.stoneSource);
+  r.grid.clear=(...args)=>{counts.grid++;return clear(...args);};
+  r.stoneSource.update=(...args)=>{counts.texture++;return update(...args);};
+  for(let i=0;i<4;i++)f.board.render(f.game,i%2?30:-1,false);
+  const settled={...counts};
+  f.play(40);const moved={...counts};
+  r.setView(9,[4.5,4],10);r.setView(9,[4.5,4],10);const panned={...counts};
+  r.setSize(641);r.setSize(641);const resized={...counts};
+  f.load('(;SZ[13]AB[gg])');const boardSize={...counts};
+  f.destroy();return {settled,moved,panned,resized,boardSize};
+ });
+ assert.deepEqual(result.settled,{grid:0,texture:0});
+ assert.equal(result.moved.grid,0);assert.equal(result.moved.texture,1);
+ assert.equal(result.panned.grid,1);assert.equal(result.panned.texture,1);
+ assert.equal(result.resized.grid,2);assert.equal(result.resized.texture,1);
+ assert.equal(result.boardSize.grid,3);assert.equal(result.boardSize.texture,2);
+});
