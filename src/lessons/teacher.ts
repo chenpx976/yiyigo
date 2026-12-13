@@ -1,3 +1,4 @@
+import { mistakeFrames, type ReviewFrame } from "./mistakes";
 import { guides, demoPosition } from "./guides";
 import { Go, type Kifu, gameFromKifu } from "../engine";
 import { coord, groups, restorePosition } from "../position";
@@ -130,6 +131,8 @@ export class Teacher {
   private note = "";
   private hint = 0;
   private demoIndex?: number;
+  private review?: { frames: ReviewFrame[]; index: number };
+  private reviewTimer?: number;
   private pinned = -1;
   private worker?: Worker;
   private manual = false;
@@ -184,10 +187,14 @@ export class Teacher {
     };
     this.pause.onclick = () => this.stopAdvance();
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) this.stopAdvance();
+      if (document.hidden) {
+        this.stopAdvance();
+        this.pauseReview();
+      }
     });
   }
   pauseForMarks() {
+    this.pauseReview();
     this.stopAdvance();
   }
   private stopAdvance() {
@@ -384,6 +391,7 @@ export class Teacher {
     }
   }
   private catalog() {
+    this.pauseReview();
     this.stopAdvance();
     search.value = "";
     this.showTopics(false);
@@ -391,6 +399,8 @@ export class Teacher {
     list.querySelector(".current")?.scrollIntoView({ block: "nearest" });
   }
   private cancel() {
+    this.clearReviewTimer();
+    this.review = undefined;
     this.stopAdvance();
     this.worker?.terminate();
     this.worker = undefined;
@@ -531,8 +541,11 @@ export class Teacher {
     if (index > 0) button("course-foot", "重看演示", () => this.frame(0));
     this.draw(shown, -1, animate, true);
     this.highlight(-1);
+    this.paintMarks(shown, guide.marks);
+  }
+  private paintMarks(shown: Go, marks: ReviewFrame["marks"]) {
     const points = byId("board").querySelectorAll<HTMLElement>(".intersection");
-    for (const [color, line] of Object.entries(guide.marks)) {
+    for (const [color, line] of Object.entries(marks)) {
       for (const token of tokens(line)) {
         const [key, label] = token.split(":");
         const point = points[indexOfPoint(key, shown.n)];
@@ -676,27 +689,32 @@ export class Teacher {
     const correct = Object.hasOwn(p.answers, key);
     const isPlay = !p.choices && p.kind !== "point";
     const error = isPlay ? playKey(this.game, key) : null;
-    if (error && !(p.kind === "illegal" && correct)) {
-      this.note = error + "。换个点试试。";
-      this.render();
+    this.pinned = -1;
+    if (!correct || (error && p.kind !== "illegal")) {
+      this.assisted = true;
+      this.record(false);
+      this.feedback = "retry";
+      this.review = {
+        frames: mistakeFrames(
+          this.stage.initial,
+          this.game,
+          p,
+          key,
+          this.lesson.id,
+          this.step,
+          error,
+        ),
+        index: 0,
+      };
+      this.showReview(0, true);
       return;
     }
-    this.pinned = -1;
-    if (!correct) this.assisted = true;
-    if (correct) this.progress.advanceFrom = this.key;
-    this.record(correct);
-    this.feedback = correct ? "success" : "retry";
-    const line = tokens(correct ? p.reply?.[key] : p.wrong?.[key]);
+    this.progress.advanceFrom = this.key;
+    this.record(true);
+    this.feedback = "success";
+    const line = tokens(p.reply?.[key]);
     this.trace = line;
-    this.note = correct
-      ? p.answers[key]
-      : p.choices
-        ? "再看看棋盘上的证据。"
-        : p.kind === "point"
-          ? "再找一找目标位置。"
-          : describeMove(this.game) +
-            "这是另一种走法。回到题目，试着完成指定目标。";
-    if (!correct) this.note += " " + p.hint;
+    this.note = p.answers[key];
     if (error) this.note = error + "。" + this.note;
     if (line.length) {
       for (const move of line) playKey(this.game, move);
@@ -709,7 +727,88 @@ export class Teacher {
     }
     if (p.kind === "point") this.pinned = indexOfPoint(key, this.game.n);
     this.render(isPlay && !error);
-    if (correct) this.scheduleAdvance();
+    this.scheduleAdvance();
+  }
+  private clearReviewTimer() {
+    window.clearTimeout(this.reviewTimer);
+    this.reviewTimer = undefined;
+  }
+  private pauseReview() {
+    if (this.reviewTimer === undefined) return;
+    this.clearReviewTimer();
+    this.render();
+  }
+  private showReview(index: number, auto: boolean) {
+    const review = this.review;
+    if (!review) return;
+    this.clearReviewTimer();
+    const previous = review.frames[review.index];
+    review.index = index;
+    const frame = review.frames[index];
+    if (auto && !document.hidden && !list.open) {
+      const last = index === review.frames.length - 1;
+      this.reviewTimer = window.setTimeout(
+        () => {
+          if (this.review !== review) return;
+          if (document.hidden || list.open) {
+            this.pauseReview();
+            return;
+          }
+          if (last) this.retry();
+          else this.showReview(index + 1, true);
+        },
+        Math.max(last ? 3500 : 2300, frame.text.length * 90),
+      );
+    }
+    this.render(
+      frame.game.history.length > previous.game.history.length ||
+        (index === 0 &&
+          this.stage.kind === "problem" &&
+          frame.game.history.length > this.stage.initial.history.length),
+    );
+  }
+  private renderReview(animate: boolean) {
+    const { frames, index } = this.review!;
+    const frame = frames[index];
+    const last = index === frames.length - 1;
+    const playing = this.reviewTimer !== undefined;
+    const feedback = byId("feedback");
+    feedback.dataset.state = "retry";
+    feedback.textContent = frame.text;
+    byId("question").textContent =
+      frames.length === 1
+        ? "看看原因"
+        : index === 0
+          ? "你的选择"
+          : frame.game.history.length > frames[0].game.history.length
+            ? "对方的一种应法"
+            : "对照棋形";
+    byId("course-step").textContent =
+      frame.game.n + " 路 · 错题演示 " + (index + 1) + " / " + frames.length;
+    if (index > 0)
+      button("course-actions", "上一步", () =>
+        this.showReview(index - 1, false),
+      );
+    if (!last)
+      button(
+        "course-actions",
+        "下一步",
+        () => this.showReview(index + 1, playing),
+        "gold",
+      );
+    button(
+      "course-actions",
+      "再试一次",
+      () => this.retry(),
+      last ? "gold" : "",
+    );
+    button("course-actions", playing ? "暂停演示" : "继续演示", () =>
+      playing ? this.pauseReview() : this.showReview(index, true),
+    );
+    if (playing && last) byId("course-step").append(" · 即将重试");
+    this.draw(frame.game, -1, animate, true);
+    this.highlight(-1);
+    this.paintMarks(frame.game, frame.marks);
   }
   private next() {
     const id = this.lesson.id;
@@ -905,9 +1004,12 @@ export class Teacher {
     const guess = stage.kind === "guess";
     this.jump.hidden = guess;
     const demo = this.demoIndex !== undefined;
-    byId("teacher").classList.toggle("demonstrating", demo);
-    byId("course-options").hidden = stage.kind !== "problem" || demo;
-    byId("guide-toggle").hidden = stage.kind !== "problem" || demo;
+    byId("teacher").classList.toggle("demonstrating", demo || !!this.review);
+    byId("teacher").classList.toggle("reviewing-error", !!this.review);
+    byId("course-options").hidden =
+      stage.kind !== "problem" || demo || !!this.review;
+    byId("guide-toggle").hidden =
+      stage.kind !== "problem" || demo || !!this.review;
     byId("guide-text").hidden = !demo;
     byId("question").hidden = demo;
     if (!guess) this.stepPicker();
@@ -923,6 +1025,7 @@ export class Teacher {
     byId("course-title").textContent = guess
       ? "猜下一手"
       : serial(l.id) + "　" + l.title;
+    if (this.review) return this.renderReview(animate);
     if (this.demoIndex !== undefined)
       return this.renderDemo(this.demoIndex, animate);
     const who = g.turn === 1 ? "黑" : "白";

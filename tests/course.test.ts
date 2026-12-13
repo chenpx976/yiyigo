@@ -1,3 +1,4 @@
+import { mistakeFrames } from "../src/lessons/mistakes";
 import { guides, demoPosition } from "../src/lessons/guides";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -118,4 +119,77 @@ test("每个专项都跳到有效的课程题目", () => {
     for (const [title, id, num] of group.entries) {
       assert.ok(course[id - 1].problems[num - 1]?.ask, title);
     }
+});
+
+test("wrong answers show legal, reversible examples without mutating the problem", () => {
+  let reviewed = 0;
+  for (const lesson of course)
+    for (const [j, p] of lesson.problems.entries()) {
+      const original = position(lesson.n, p);
+      const saved = JSON.stringify(original);
+      const keys =
+        p.choices ??
+        original.board.flatMap((v, i) =>
+          !v || p.kind === "point" ? [coord(i, lesson.n)] : [],
+        );
+      for (const key of keys) {
+        if (Object.hasOwn(p.answers, key)) continue;
+        const game = restorePosition(original);
+        const error =
+          p.choices || p.kind === "point" ? null : playKey(game, key);
+        const frames = mistakeFrames(
+          original,
+          game,
+          p,
+          key,
+          lesson.id,
+          j,
+          error,
+        );
+        assert.ok(frames.length && frames.length <= 2);
+        const last = frames.at(-1)!;
+        if (last.game.history.length > game.history.length) {
+          const replay = restorePosition(game);
+          assert.equal(replay.play(last.game.history.at(-1)!.move), null);
+          assert.deepEqual(last.game.board, replay.board);
+          assert.equal(last.game.turn, original.turn);
+        }
+        for (const frame of frames) {
+          assert.ok(frame.text);
+          const seen = new Set<number>();
+          for (const line of Object.values(frame.marks))
+            for (const mark of tokens(line)) {
+              const i = indexOfPoint(mark.split(":")[0], lesson.n);
+              assert.ok(!seen.has(i), lesson.title + " " + key + " " + mark);
+              seen.add(i);
+            }
+          assert.ok(seen.size > 0, lesson.title + " " + key);
+        }
+        reviewed++;
+      }
+      assert.equal(JSON.stringify(original), saved);
+    }
+  assert.ok(reviewed > 10000);
+});
+test("wrong moves illustrate escape, capture, direction, ko and record comparison", () => {
+  function review(id: number, j: number, key: string) {
+    const l = course[id - 1],
+      p = l.problems[j],
+      initial = position(l.n, p),
+      game = restorePosition(initial);
+    return mistakeFrames(initial, game, p, key, id, j, playKey(game, key));
+  }
+  const escape = review(1, 0, "A9");
+  assert.equal(escape[1].game.board[indexOfPoint("E6", 9)], 2);
+  assert.match(escape[1].text, /3 口气/);
+  const capture = review(15, 0, "K10");
+  assert.match(capture[1].text, /提走 2 子/);
+  assert.equal(capture[1].game.board[indexOfPoint("E5", 13)], 0);
+  assert.match(review(36, 0, "F7")[1].text, /G6.*3 口气/);
+  const record = review(38, 1, "A1");
+  assert.equal(record[1].game.history.length, 1);
+  assert.match(record[1].text, /原谱/);
+  const ko = review(35, 1, "C3");
+  assert.equal(ko.length, 1);
+  assert.match(ko[0].text, /回提/);
 });

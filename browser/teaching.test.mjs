@@ -118,6 +118,30 @@ test(
     await click("直接练习");
     await stone("D6");
     assert.match(await page.innerText("#feedback"), /E6/);
+    await page.locator('[aria-label="D6 黑棋"][data-figure="1"]').waitFor();
+    await page.locator('[aria-label="E6 空点"][data-figure="□"]').waitFor();
+    await click("暂停演示");
+    await click("下一步");
+    await page.locator('[aria-label="E6 白棋"][data-figure="2"]').waitFor();
+    assert.match(await page.innerText("#feedback"), /2 口气/);
+    await click("上一步");
+    await page.locator('[aria-label="E6 空点"][data-figure="□"]').waitFor();
+    await click("再试一次");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stone("A9");
+    await page.locator('[aria-label="E6 白棋"][data-figure="2"]').waitFor();
+    await page.screenshot({
+      path: "artifacts/teaching-reply-mobile.png",
+      fullPage: true,
+    });
+    await page
+      .locator('#feedback[data-state="ready"]')
+      .waitFor({ state: "attached" });
+    assert.equal(await page.locator("[data-figure]").count(), 0);
+    assert.equal(await page.getAttribute("#board", "data-stone-count"), "4");
+    assert.equal(await page.inputValue("#course-jump"), "0");
+    await page.setViewportSize({ width: 1300, height: 900 });
+    await stone("D6");
     await click("再试一次");
     await click("给点提示");
     await click("看答案");
@@ -135,6 +159,9 @@ test(
     await stone("J8");
     await click("下一课");
     await click("直接练习");
+    await click("8 口");
+    assert.equal(await page.locator('[data-tone="green"]').count(), 7);
+    await click("再试一次");
     await click("7 口");
     await click("回到原局");
     assert.equal(await saved(), before);
