@@ -1,10 +1,11 @@
+import { guides, firstSteps } from "./guides";
 import { Go, type Kifu, gameFromKifu } from "../engine";
 import { coord, groups, restorePosition } from "../position";
 import {
   course,
   chapters,
   topics,
-  reading,
+  order,
   readingLine,
   describeMove,
   indexOfPoint,
@@ -21,6 +22,7 @@ const search = byId("course-search") as HTMLInputElement;
 const pad = (i: number) => String(i).padStart(2, "0");
 const storageKey = "yiyigo-teaching-v1";
 type Progress = {
+  version?: number;
   current: number;
   delay?: number;
   advanceFrom?: string;
@@ -34,8 +36,46 @@ type Stage =
   | { kind: "match" }
   | { kind: "guess"; record: Kifu; cursor: number; initial: Go };
 type Feedback = "ready" | "retry" | "success" | "explore";
+const serial = (id: number) => pad(order.indexOf(id) + 1);
+function migrate(data: Progress) {
+  if (data.version === 2) return data;
+  const relocate = (id: number, step: number) => {
+    if (id === 8 && step > 0) return step === 4 ? [11, 2] : [33, step - 1];
+    if (id === 9 && step === 4) return [34, 0];
+    if (id === 11 && step >= 2) return [35, step - 1];
+    if (id === 30 && step >= 4) return [38, step - 4];
+    return [id, step];
+  };
+  const key = (k: string) => {
+    const [id, step] = k.split(".").map(Number);
+    return relocate(id, step).join(".");
+  };
+  const steps: Record<number, number> = {};
+  for (const [id, step] of Object.entries(data.steps)) {
+    const [lesson, i] = relocate(Number(id), step);
+    steps[lesson] = i;
+  }
+  const [current, step] = relocate(data.current, data.steps[data.current] ?? 0);
+  steps[current] = step;
+  return {
+    ...data,
+    version: 2,
+    current,
+    steps,
+    advanceFrom: data.advanceFrom ? key(data.advanceFrom) : undefined,
+    results: Object.fromEntries(
+      Object.entries(data.results).map(([k, v]) => [key(k), v]),
+    ),
+  };
+}
 function load(): Progress {
-  const empty: Progress = { current: 1, steps: {}, results: {}, matches: {} };
+  const empty: Progress = {
+    version: 2,
+    current: order[0],
+    steps: {},
+    results: {},
+    matches: {},
+  };
   try {
     const data = JSON.parse(localStorage.getItem(storageKey) ?? "null");
     if (
@@ -46,7 +86,7 @@ function load(): Progress {
         (k) => data[k] && typeof data[k] === "object",
       )
     )
-      return data;
+      return migrate(data);
   } catch {
     /* Storage can be disabled. */
   }
@@ -86,6 +126,7 @@ export class Teacher {
   private feedback: Feedback = "ready";
   private note = "";
   private hint = 0;
+  private diagram = true;
   private pinned = -1;
   private worker?: Worker;
   private manual = false;
@@ -101,9 +142,7 @@ export class Teacher {
   }
   private count(id: number) {
     const item = course[id - 1];
-    return (
-      item.problems.length + (item.match ? 1 : id === 30 ? reading.length : 0)
-    );
+    return item.problems.length + Number(item.match);
   }
   private get key() {
     return this.lesson.id + "." + this.step;
@@ -119,6 +158,10 @@ export class Teacher {
     leave: () => void,
     private ping: () => void,
   ) {
+    byId("guide-toggle").onclick = () => {
+      this.diagram = !this.diagram;
+      this.render();
+    };
     byId("catalog").onclick = () => this.catalog();
     byId("leave-course").onclick = leave;
     search.oninput = () => this.populate();
@@ -137,6 +180,9 @@ export class Teacher {
       if (document.hidden) this.stopAdvance();
     });
   }
+  pauseForMarks() {
+    this.stopAdvance();
+  }
   private stopAdvance() {
     window.clearInterval(this.timer);
     this.timer = undefined;
@@ -153,7 +199,8 @@ export class Teacher {
       this.preview !== undefined ||
       document.hidden ||
       list.open ||
-      (this.lesson.id === 30 && this.step + 1 === this.count(30))
+      (this.lesson.id === order.at(-1) &&
+        this.step + 1 === this.count(this.lesson.id))
     )
       return;
     this.pause.hidden = false;
@@ -177,7 +224,10 @@ export class Teacher {
   resume() {
     if (
       this.progress.advanceFrom === this.key &&
-      !(this.lesson.id === 30 && this.step + 1 === this.count(30))
+      !(
+        this.lesson.id === order.at(-1) &&
+        this.step + 1 === this.count(this.lesson.id)
+      )
     ) {
       this.next();
     } else this.open();
@@ -196,13 +246,13 @@ export class Teacher {
               ? "待复习"
               : "未完成";
       const title =
-        i < l.problems.length
-          ? "第 " + (i + 1) + " 题"
-          : l.match
-            ? "整局挑战"
-            : i === this.count(l.id) - 1
-              ? "判断胜负"
-              : "摆谱 " + (i - l.problems.length + 1);
+        l.id === 38
+          ? i === readingLine.length
+            ? "判断胜负"
+            : "摆谱 " + (i + 1)
+          : i < l.problems.length
+            ? "第 " + (i + 1) + " 题"
+            : "整局挑战";
       this.jump.add(new Option(title + " · " + state, String(i)));
     }
     this.jump.value = String(this.step);
@@ -248,18 +298,17 @@ export class Teacher {
             id === this.lesson.id && this.step === num - 1 ? "current" : "",
           );
           const info = document.createElement("small");
-          info.textContent = "第 " + pad(id) + " 课 · 第 " + num + " 题";
+          info.textContent = "第 " + serial(id) + " 课 · 第 " + num + " 题";
           card.append(info);
         }
       }
     } else
       for (const part of chapters) {
-        const end = chapters.find((c) => c.start > part.start)?.start ?? 31;
-        const items = course
-          .slice(part.start - 1, end - 1)
+        const items = part.ids
+          .map((id) => course[id - 1])
           .filter((l) =>
             [
-              pad(l.id),
+              serial(l.id),
               l.title,
               part.title,
               ...l.problems.flatMap((p) => [
@@ -312,7 +361,7 @@ export class Teacher {
           const name = document.createElement("strong");
           name.textContent = item.title;
           const number = document.createElement("span");
-          number.textContent = pad(id);
+          number.textContent = serial(id);
           tag.prepend(number);
           const meter = document.createElement("progress");
           meter.max = result.length;
@@ -355,6 +404,7 @@ export class Teacher {
     this.game = game;
     this.active = true;
     this.feedback = "ready";
+    this.diagram = true;
     this.hint = 0;
     this.pinned = -1;
     this.trace = [];
@@ -384,10 +434,9 @@ export class Teacher {
       this.begin({ kind: "match" }, g);
       this.bot();
     } else {
-      const readingIndex = step - entry.problems.length;
-      const problem =
-        readingIndex >= 0 ? reading[readingIndex] : entry.problems[step];
-      const initial = position(readingIndex >= 0 ? 9 : entry.n, problem);
+      const readingIndex = id === 38 ? step : -1;
+      const problem = entry.problems[step];
+      const initial = position(entry.n, problem);
       this.begin(
         {
           kind: "problem",
@@ -423,8 +472,43 @@ export class Teacher {
     wrap.scrollLeft = (wrap.scrollWidth - wrap.clientWidth) / 2;
     wrap.scrollTop = (wrap.scrollHeight - wrap.clientHeight) / 2;
   }
+  private diagramView(shown: Go) {
+    const toggle = byId("guide-toggle");
+    const text = byId("guide-text");
+    const guide =
+      this.step === 0
+        ? guides[this.lesson.id]
+        : this.lesson.id === 39
+          ? firstSteps[this.step]
+          : undefined;
+    const available =
+      this.active &&
+      this.stage.kind === "problem" &&
+      guide &&
+      this.feedback === "ready";
+    toggle.hidden = !available;
+    text.hidden = !available || !this.diagram;
+    toggle.textContent = this.diagram ? "收起图解" : "看图解";
+    toggle.setAttribute("aria-expanded", String(!text.hidden));
+    if (text.hidden || !guide) return;
+    text.textContent = guide.text;
+    const points = byId("board").querySelectorAll<HTMLElement>(".intersection");
+    for (const [color, line] of Object.entries(guide.marks)) {
+      for (const token of tokens(line)) {
+        const [key, label] = token.split(":");
+        const point = points[indexOfPoint(key, shown.n)];
+        point.dataset.figure = label;
+        point.dataset.tone = color;
+        point.setAttribute("aria-description", "图解 " + label);
+      }
+    }
+  }
   private annotate(shown: Go) {
-    if (this.stage.kind !== "problem" || this.lesson.id < 27 || shown.n !== 9)
+    if (
+      this.stage.kind !== "problem" ||
+      ![27, 28, 29, 38].includes(this.lesson.id) ||
+      shown.n !== 9
+    )
       return;
     const points =
       byId("board").querySelectorAll<HTMLButtonElement>(".intersection");
@@ -448,6 +532,11 @@ export class Teacher {
   }
   private highlight(i: number) {
     const board = byId("board");
+    board.querySelectorAll<HTMLElement>("[data-figure]").forEach((p) => {
+      delete p.dataset.figure;
+      delete p.dataset.tone;
+      p.removeAttribute("aria-description");
+    });
     board.querySelectorAll<HTMLElement>("[data-mark]").forEach((e) => {
       delete e.dataset.mark;
       delete e.dataset.ink;
@@ -588,20 +677,9 @@ export class Teacher {
       this.open(id, this.step + 1);
       return;
     }
-    if (id === 30) {
-      this.catalog();
-      return;
-    }
-    const follow: Record<number, number> = {
-      6: 27,
-      27: 7,
-      12: 28,
-      28: 13,
-      18: 29,
-      29: 19,
-      26: 30,
-    };
-    this.open(follow[id] ?? id + 1);
+    const next = order[order.indexOf(id) + 1];
+    if (next) this.open(next);
+    else this.catalog();
   }
   private bot() {
     const g = this.game;
@@ -796,10 +874,10 @@ export class Teacher {
       button("course-foot", label, fn);
     for (const id of ["choices", "course-actions", "course-foot", "notation"])
       byId(id).replaceChildren();
-    byId("course-progress").textContent = done + " / 30 课";
+    byId("course-progress").textContent = done + " / " + course.length + " 课";
     byId("course-title").textContent = guess
       ? "猜下一手"
-      : pad(l.id) + "　" + l.title;
+      : serial(l.id) + "　" + l.title;
     const who = g.turn === 1 ? "黑" : "白";
     const meta = guess
       ? "实战第 " + (stage.cursor + 1) + " 手"
@@ -918,7 +996,7 @@ export class Teacher {
               ? l.match && this.step + 2 === total
                 ? "开始整局挑战"
                 : "下一题"
-              : l.id === 30
+              : l.id === order.at(-1)
                 ? "查看学习记录"
                 : "下一课",
             () => this.next(),
@@ -959,7 +1037,7 @@ export class Teacher {
         }
       }
       if (l.match) foot("整局挑战", () => this.open(l.id, total - 1));
-      if (l.id === 30) foot("连续摆谱", () => this.open(30, l.problems.length));
+      if (l.id === 30) foot("连续摆谱", () => this.open(38, 0));
     }
     if (g.n === 19) {
       const wrap = byId("board").parentElement!;
@@ -1006,5 +1084,6 @@ export class Teacher {
       mark && mark !== "pass" ? indexOfPoint(mark, g.n) : this.pinned,
     );
     this.annotate(shown);
+    this.diagramView(shown);
   }
 }

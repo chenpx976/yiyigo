@@ -1,3 +1,4 @@
+import { guides } from "../src/lessons/guides";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -6,7 +7,7 @@ import { coord, groups, restorePosition } from "../src/position";
 import {
   course,
   topics,
-  reading,
+  order,
   readingLine,
   indexOfPoint,
   playKey,
@@ -15,7 +16,10 @@ import {
 } from "../src/lessons/course";
 
 test("lesson catalog and original records agree", () => {
-  assert.equal(course.length, 30);
+  assert.deepEqual(
+    [...order].sort((a, b) => a - b),
+    course.map((l) => l.id),
+  );
   assert.deepEqual(
     course.filter((c) => c.match).map((c) => c.id),
     [6, 12, 18, 26],
@@ -36,11 +40,20 @@ test("lesson catalog and original records agree", () => {
       );
   }
 });
-for (const lesson of [
-  ...course,
-  { id: 31, title: "连续摆谱", n: 9, problems: reading },
-]) {
+for (const lesson of course) {
   test(lesson.title, () => {
+    const guide = guides[lesson.id];
+    assert.ok(guide.text);
+    const marked = new Set<number>();
+    for (const line of Object.values(guide.marks)) {
+      for (const mark of tokens(line)) {
+        const [key, label] = mark.split(":");
+        const point = indexOfPoint(key, lesson.n);
+        assert.ok(label && !marked.has(point), mark);
+        marked.add(point);
+      }
+    }
+    assert.ok(marked.size >= 2);
     assert.ok(lesson.problems.length >= 3);
     assert.ok(lesson.problems.some((p) => !p.choices));
     for (const p of lesson.problems) {
@@ -78,7 +91,7 @@ for (const lesson of [
           assert.ok(game.ended);
           assert.deepEqual(game.score(), [0, 41, 47.5]);
         }
-        if (lesson.id === 31 && game.history.length === 14)
+        if (lesson.id === 38 && game.history.length === 14)
           assert.equal(game.captures[2], 1);
       }
     }

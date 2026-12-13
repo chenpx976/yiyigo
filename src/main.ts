@@ -1,3 +1,4 @@
+import { BoardMarks } from "./lessons/marks";
 import { Teacher } from "./lessons/teacher";
 import { eyeLessons, eyeLessonPosition, eyeReplyPosition } from "./eye-lessons";
 import { StoneSound } from "./stone-sound";
@@ -49,7 +50,11 @@ const msg = (s: string) => {
 };
 setupPwa(()=>persist(review?savedGame:game));
 const board = new BoardView(get("board"), activate, i=>{if(!teacher.active)inspect(i)});
-const teacher = new Teacher((g,pin,animate)=>board.render(g,pin,animate), exitCourse, ping);
+const marks = new BoardMarks(()=>{stop();teacher.pauseForMarks()});
+const teacher = new Teacher((g,pin,animate)=>{
+  marks.sync(g);
+  board.render(g,pin,animate);
+}, exitCourse, ping);
 function enterCourse(start:()=>void){
   if(lessonReturn)closeLesson();
   cancelBot();stop();recordLoader.cancel();
@@ -159,6 +164,7 @@ function inspect(i: number) {
             : "这是单手变化的准确气数；后续征子、死活尚未搜索。");
 }
 function update(animate = false) {
+  marks.sync(game);
   board.render(game, selected, animate, !review);
   get("eye-lesson-note").hidden=lessonStep>=0;
   get("lesson-line-start").hidden=!lessonReturn||lessonStep>=0;
@@ -214,6 +220,7 @@ function update(animate = false) {
   }
 }
 function activate(i: number) {
+  if(marks.click(i))return;
   if(teacher.active){teacher.activate(i);return}
   if (game.board[i]) {
     selected = i;

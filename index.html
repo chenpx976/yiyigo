@@ -10,12 +10,15 @@
 <main>
  <section class="arena" aria-label="棋盘与操作">
   <div class="arena-head"><h1>一方棋盘，万象相连。</h1><span id="board-label">九路 · 小天地</span><button class="quiet" id="focus-toggle" aria-pressed="false">专注棋盘</button></div>
-  <div class="board-wrap"><div id="board" aria-label="围棋棋盘画布"></div></div>
+  <div class="board-area"><div class="board-wrap"><div id="board" aria-label="围棋棋盘画布"></div></div><div id="mark-tools" role="group" aria-label="棋盘标记工具" hidden></div></div>
+
   <section id="teacher" hidden aria-label="互动课程">
     <div class="course-tools"><button id="catalog">课程目录</button><span id="course-progress"></span><button id="leave-course">回到原局</button></div>
     <div class="course-meter"><i></i></div>
     <div class="course-body">
       <div id="course-route"><p id="course-step"></p><select id="course-jump" aria-label="选择本课进度"></select></div><h2 id="course-title"></h2>
+      <div id="lesson-tools"><button id="guide-toggle" aria-controls="guide-text">图解</button><button data-pen-toggle>标记</button></div>
+      <div id="guide-text" hidden></div>
       <p id="question"></p><div id="notation"></div>
       <div id="choices"></div>
       <div id="feedback" aria-live="polite"></div>
@@ -25,7 +28,7 @@
       <small id="course-warning" role="status"></small>
     </div>
   </section>
-  <div class="position-ribbon"><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂这块棋 ↗</button></div>
+  <div class="position-ribbon"><button class="quiet" data-pen-toggle>标记</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂这块棋 ↗</button></div>
   <div class="eye-demo-bar"><button id="eye-demo" hidden aria-pressed="false">演示关键一手</button><div id="eye-comparison" hidden role="group" aria-label="先手结果对比"><button id="eye-own-first" aria-pressed="false">本方先手 · 做活</button><button id="eye-opponent-first" aria-pressed="false">对手先手 · 抢点</button></div><p id="eye-demo-caption" hidden role="status"></p></div>
   <aside class="control-dock" aria-label="棋局操作">
    <div id="play-panel">

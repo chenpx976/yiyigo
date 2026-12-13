@@ -422,3 +422,117 @@
   margin-top: 6px;
   padding-top: 3px;
 }
+.board-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  position: relative;
+}
+#mark-tools,
+#lesson-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#mark-tools {
+  width: 100%;
+  max-width: 100%;
+  contain: inline-size;
+  padding: 8px 0;
+  justify-content: center;
+}
+#mark-tools button,
+#teacher #lesson-tools button {
+  font-size: 13px;
+  padding: 6px 9px;
+  min-height: 34px;
+}
+#lesson-tools {
+  margin: 7px 0;
+}
+#mark-tools [aria-pressed="true"],
+[data-pen-toggle][aria-pressed="true"] {
+  outline: 2px solid #e6ce91;
+  outline-offset: -2px;
+  background: #ffffff15;
+}
+#guide-text {
+  line-height: 1.65;
+  font-size: 15px;
+  padding: 10px 12px;
+  background: #10262196;
+  border-left: 3px solid #dfcb98;
+  border-radius: 5px;
+  color: #e5dabc;
+}
+[data-color="red"],
+[data-tone="red"] {
+  --mark: #ae2a27;
+}
+[data-color="blue"],
+[data-tone="blue"] {
+  --mark: #1455a0;
+}
+[data-color="green"],
+[data-tone="green"] {
+  --mark: #14634b;
+}
+[data-color="gold"],
+[data-tone="gold"] {
+  --mark: #885400;
+}
+#mark-tools [data-color] {
+  background: var(--mark);
+  color: white;
+}
+#board [data-tint="red"] {
+  --mark: #ae2a27;
+}
+#board [data-tint="blue"] {
+  --mark: #1455a0;
+}
+#board [data-tint="green"] {
+  --mark: #14634b;
+}
+#board [data-tint="gold"] {
+  --mark: #885400;
+}
+#board .intersection:is([data-figure], [data-drawn]):before {
+  content: attr(data-figure);
+  position: absolute;
+  pointer-events: none;
+  inset: 16%;
+  background: var(--mark);
+  color: white;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 1px #fff7d9;
+  border-radius: 50%;
+  font: bold clamp(11px, 2.5vw, 18px) / 1 system-ui;
+}
+#board .intersection[data-drawn]:before {
+  content: attr(data-drawn);
+}
+#board:has(.intersection:nth-child(170))
+  .intersection:is([data-figure], [data-drawn]):before {
+  inset: 9%;
+  font-size: clamp(10px, 1.45vw, 15px);
+}
+@media (min-width: 920px) {
+  .learning .board-area {
+    position: sticky;
+    top: 16px;
+  }
+  .learning .board-area .board-wrap {
+    position: relative;
+    top: 0;
+  }
+}
+@media (max-width: 919px) {
+  #guide-text {
+    font-size: 14px;
+    padding: 7px 10px;
+  }
+}

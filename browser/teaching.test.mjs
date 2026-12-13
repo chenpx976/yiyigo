@@ -41,11 +41,38 @@ test(
     const saved = () => page.evaluate(() => localStorage.getItem("yiyigo-v1"));
     await stone("B2");
     const before = await saved();
+    await click("标记");
+    await stone("A1");
+    await stone("A2");
+    await click("蓝");
+    await click("123");
+    await stone("C1");
+    await click("△");
+    await stone("D1");
+    await click("□");
+    await stone("E1");
+    assert.deepEqual(
+      await page
+        .locator("[data-drawn]")
+        .evaluateAll((nodes) => nodes.map((n) => n.dataset.drawn).sort()),
+      ["1", "A", "B", "△", "□"].sort(),
+    );
+    assert.equal(await saved(), before);
+    await click("撤销标记");
+    assert.equal(await page.locator("[data-drawn]").count(), 4);
+    await click("清空标记");
+    await click("完成");
     await click("学围棋");
+    assert.match(await page.innerText("#guide-text"), /交叉点/);
+    assert.equal(await page.locator("[data-figure]").count(), 3);
+    await click("收起图解");
+    assert.equal(await page.locator("[data-figure]").count(), 0);
+    await click("看图解");
+    await lesson(1);
     await page.screenshot({ path: "artifacts/teaching-desktop.png" });
     const checkColumns = async (n) => {
       const cards = page.locator("[data-lesson]");
-      assert.equal(await cards.count(), 30);
+      assert.equal(await cards.count(), 39);
       assert.ok(
         await cards.evaluateAll((nodes) =>
           nodes.every(
@@ -116,6 +143,31 @@ test(
     await page.fill("#course-search", "双打吃");
     await page.locator("#lessons button").filter({ hasText: "双打吃" }).click();
     assert.match(await page.innerText("#question"), /双打吃/);
+    await lesson(39);
+    await page.screenshot({
+      path: "artifacts/teaching-basics-mobile.png",
+      fullPage: true,
+    });
+    await click("标记");
+    await click("绿");
+    await click("ABC");
+    await stone("B2");
+    await stone("D3");
+    assert.equal(await page.locator('[data-drawn="D"]').count(), 1);
+    assert.equal(await page.locator('[data-drawn="E"]').count(), 1);
+    await click("□");
+    await stone("F6");
+    await page.screenshot({
+      path: "artifacts/teaching-marks-mobile.png",
+      fullPage: true,
+    });
+    assert.equal(await page.locator("[data-drawn]").count(), 3);
+    assert.equal(await page.getAttribute("#board", "data-stone-count"), "0");
+    await click("清空标记");
+    await click("完成");
+    await stone("E5");
+    await click("下一题");
+    assert.match(await page.innerText("#guide-text"), /坐标/);
     await lesson(30);
     await stone("F17");
     await click("下一题");
@@ -174,7 +226,7 @@ test(
     await click("下一题");
     await stone("J8");
     await page.waitForFunction(() =>
-      document.querySelector("#course-title").textContent.startsWith("02"),
+      document.querySelector("#course-title").textContent.startsWith("03"),
     );
     await page.selectOption("#course-jump", "0");
     await click("7 口");
@@ -186,6 +238,29 @@ test(
     await page.selectOption("#course-delay", "0");
     await stone("A2");
     assert.equal(await page.isVisible("#course-pause"), false);
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "yiyigo-teaching-v1",
+        JSON.stringify({
+          current: 8,
+          steps: { 8: 2, 11: 3 },
+          results: { 8.2: "guided", 11.3: "solo", 30.5: "solo" },
+          matches: { 6: [1, 2] },
+          delay: 3,
+        }),
+      ),
+    );
+    await page.reload();
+    await page.locator(".intersection").first().waitFor();
+    await click("学围棋");
+    assert.match(await page.innerText("#question"), /刀五/);
+    const migrated = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("yiyigo-teaching-v1")),
+    );
+    assert.equal(migrated.results["33.1"], "guided");
+    assert.equal(migrated.results["35.2"], "solo");
+    assert.equal(migrated.results["38.1"], "solo");
+    assert.deepEqual(migrated.matches[6], [1, 2]);
     assert.deepEqual(errors, []);
   },
 );
@@ -218,6 +293,7 @@ test(
     for (const lesson of course) {
       await page.click("#catalog");
       await page.click('[data-lesson="' + lesson.id + '"]');
+      assert.ok(await page.isVisible("#guide-text"), lesson.title);
       for (const [j, p] of lesson.problems.entries()) {
         const key = Object.keys(p.answers)[0];
         const actual = await page.innerText("#question");
@@ -287,6 +363,9 @@ test(
       }
     }
     assert.deepEqual(errors, []);
-    assert.equal(await page.innerText("#course-progress"), "29 / 30 课");
+    assert.equal(
+      await page.innerText("#course-progress"),
+      course.length + " / " + course.length + " 课",
+    );
   },
 );

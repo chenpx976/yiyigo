@@ -1,12 +1,14 @@
 # 学围棋互动课程（2026-12-13）
 
+[第一课](artifacts/teaching-basics-mobile.png)用角、边、中间三个标记引导落子。[手机标记工具](artifacts/teaching-marks-mobile.png)测试在同一局面标字母和图形，验证棋子数不变。自由对弈另测字母和数字编号、颜色、撤销与清空标记，原局存档不变。
+
 课程目录按[手机两列](artifacts/teaching-catalog-mobile.png)和[桌面三列](artifacts/teaching-catalog-desktop.png)验收，检查各卡片文字和进度条没有溢出。浏览器测试还覆盖默认 1 秒跳题和从专项搜索直达双打吃题。
 
 手机视口另测题号跳转、暂停倒计时、自动跨课、刷新后进入下一题和延迟偏好保留。
 
-在 Chromium 实际点击全部 30 课的 113 道课程题。另从第 30 课进入摆谱，连续落下 20 手并判断原谱胜负。单测从教案枚举多个答案、错误应手、禁入点和打劫，核对真实棋谱前缀与终局分数。
+在 Chromium 逐题完成 39 课的 157 项练习，包含 20 手摆谱和胜负判断。每课首题检查图解可见，另测旧存档中的分眼、劫争与摆谱题号迁移。单测从教案枚举多个答案、错误应手、禁入点和打劫，核对真实棋谱前缀与终局分数。
 
-整局测试分别进入 06、12、18、26 课，验证提前停着不能完成、续下、封边和确认数棋。四盘使用同屏双人固定走法。另测 9 路真人执黑与 Worker 应手、刷新后续局、两种解法、猜棋后恢复原谱、手机 19 路放大。截图见[桌面首题](artifacts/teaching-desktop.png)和[手机实战](artifacts/teaching-mobile.png)。
+整局测试分别进入 08、19、27、37 课，验证提前停着不能完成、续下、封边和确认数棋。四盘使用同屏双人固定走法。另测 9 路真人执黑与 Worker 应手、刷新后续局、两种解法、猜棋后恢复原谱、手机 19 路放大。截图见[桌面首题](artifacts/teaching-desktop.png)和[手机实战](artifacts/teaching-mobile.png)。
 
 通过 npm run check、YIYIGO_BROWSER_PREVIEW=1 npm run test:browser、npm run test:pixi 和 npm run test:pwa。已有 PWA 测试覆盖离线和更新生命周期。尚未做真人学习效果评估或与主分支的操作延迟对照。终局由学员选择死子，软件按面积试算。
 

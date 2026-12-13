@@ -1,29 +1,10 @@
 import { Go } from "../engine";
 import { coord } from "../position";
 import type { Problem, CourseLesson } from "./schema";
-import { small } from "./small";
+import { firstLook, escape, tiger, direction, compare } from "./foundations";
+import { small, eyeSpace, net, koFight } from "./small";
 import { middle } from "./middle";
 import { large } from "./large";
-
-export const chapters = [
-  { start: 1, title: "9 路 · 第一盘棋" },
-  { start: 7, title: "9 路 · 局部战斗" },
-  { start: 13, title: "13 路 · 从局部到全局" },
-  { start: 19, title: "19 路 · 布局与攻防" },
-  { start: 27, title: "读谱与复盘" },
-];
-
-export const course: CourseLesson[] = [...small, ...middle, ...large].map(
-  (lesson, i) => {
-    const id = i + 1;
-    return {
-      ...lesson,
-      id,
-      n: id <= 12 || (id >= 27 && id <= 29) ? 9 : id <= 18 ? 13 : 19,
-      match: [6, 12, 18, 26].includes(id),
-    };
-  },
-);
 
 export function indexOfPoint(key: string, n: number) {
   const x = "ABCDEFGHJKLMNOPQRST".indexOf(key[0]),
@@ -99,16 +80,53 @@ reading.push({
   hint: "B 代表黑方。KM 记录贴目。",
 });
 
+// IDs are permanent save keys. Chapters control both numbering and next lesson.
+export const chapters = [
+  { title: "9 路 · 认识棋盘", ids: [39, 1, 2, 31, 3] },
+  { title: "9 路 · 下完第一盘", ids: [4, 5, 6, 27] },
+  { title: "9 路 · 连接与吃子", ids: [7, 32, 9, 34, 10] },
+  { title: "9 路 · 死活与劫争", ids: [8, 33, 11, 35, 12, 28] },
+  { title: "13 路 · 从局部到全局", ids: [13, 14, 36, 15, 16, 17, 18, 29] },
+  { title: "19 路 · 布局与攻防", ids: [19, 20, 21, 22, 23] },
+  { title: "19 路 · 收官与整局", ids: [24, 37, 25, 26] },
+  { title: "读谱与复盘 · 毕业练习", ids: [30, 38] },
+];
+export const order = chapters.flatMap((c) => c.ids);
+export const course: CourseLesson[] = [
+  ...small,
+  ...middle,
+  ...large,
+  escape,
+  tiger,
+  eyeSpace,
+  net,
+  koFight,
+  direction,
+  compare,
+  { title: "连续摆谱与判胜负", problems: reading },
+  firstLook,
+].map((lesson, i) => {
+  const id = i + 1;
+  const n =
+    (id >= 13 && id <= 18) || id === 36
+      ? 13
+      : (id >= 19 && id <= 26) || id === 30 || id === 37
+        ? 19
+        : 9;
+  return { ...lesson, id, n, match: [6, 12, 18, 26].includes(id) };
+});
+
 // Each shortcut points to the existing lesson and its one-based exercise number.
 export const topics: { title: string; entries: [string, number, number][] }[] =
   [
     {
       title: "数气、吃子与逃跑",
       entries: [
+        ["认识棋盘", 39, 1],
         ["数气", 2, 1],
         ["提子", 1, 1],
         ["打吃", 2, 2],
-        ["逃子", 6, 2],
+        ["逃子", 31, 1],
         ["互相打吃", 12, 1],
         ["禁入点", 3, 1],
       ],
@@ -121,7 +139,9 @@ export const topics: { title: string; entries: [string, number, number][] }[] =
         ["双打吃", 7, 3],
         ["征子", 9, 1],
         ["引征", 9, 4],
-        ["枷吃", 9, 5],
+        ["虎口", 32, 1],
+        ["关门吃", 34, 4],
+        ["枷吃", 34, 1],
         ["倒扑", 10, 1],
         ["接不归", 10, 3],
         ["弃子", 10, 4],
@@ -132,10 +152,11 @@ export const topics: { title: string; entries: [string, number, number][] }[] =
       entries: [
         ["两眼活棋", 4, 1],
         ["假眼", 8, 1],
-        ["分眼", 8, 2],
-        ["双活", 8, 5],
+        ["分眼", 33, 1],
+        ["双活", 11, 3],
         ["对杀", 11, 1],
         ["打劫", 3, 3],
+        ["找劫材", 35, 1],
       ],
     },
     {
@@ -144,6 +165,7 @@ export const topics: { title: string; entries: [string, number, number][] }[] =
         ["金角银边", 13, 1],
         ["小飞挂角", 14, 2],
         ["拆二", 14, 3],
+        ["打吃方向", 36, 1],
         ["脱先", 15, 3],
         ["点三三", 20, 1],
         ["厚势", 21, 3],
@@ -156,11 +178,13 @@ export const topics: { title: string; entries: [string, number, number][] }[] =
       title: "官子、胜负与读谱",
       entries: [
         ["先手官子", 17, 1],
+        ["官子大小", 37, 1],
         ["单官", 25, 2],
         ["贴目", 4, 4],
         ["让子谱", 27, 4],
         ["变化图", 29, 2],
         ["读懂结果", 30, 4],
+        ["摆谱", 38, 1],
       ],
     },
   ];
