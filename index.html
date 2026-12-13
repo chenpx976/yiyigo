@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-CNrZwlhP.js"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-B9bd3sOC.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/CanvasPool-CKS4Uce1.js">
   <link rel="modulepreload" crossorigin href="./assets/canvasUtils-CQKG2nea.js">
   <link rel="modulepreload" crossorigin href="./assets/init-xQkMRtoW.js">
   <link rel="modulepreload" crossorigin href="./assets/RenderTargetSystem-Bh6OvD12.js">
   <link rel="modulepreload" crossorigin href="./assets/getTextureBatchBindGroup-DpA_MlHY.js">
   <link rel="modulepreload" crossorigin href="./assets/CanvasRenderer-Z0t2aJqe.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-DVHzsh-u.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-2f9pt0Qn.css">
 </head>
 <body>
 <header class="app-header">
@@ -28,7 +28,7 @@
       <div id="choices"></div>
       <div id="feedback" aria-live="polite"></div>
       <div id="course-actions"></div>
-      <div id="course-options"><label>自动继续 <select id="course-delay"><option value="0">关闭</option><option value="3">3 秒</option><option value="6" selected>6 秒</option><option value="10">10 秒</option></select></label><button id="course-pause" hidden></button></div>
+      <div id="course-options"><label>自动继续 <select id="course-delay"><option value="0">关闭</option><option value="1" selected>1 秒</option><option value="3">3 秒</option><option value="6">6 秒</option><option value="10">10 秒</option></select></label><button id="course-pause" hidden></button></div>
       <div id="course-foot"></div>
       <small id="course-warning" role="status"></small>
     </div>
@@ -51,7 +51,8 @@
  </section>
 </main>
 <dialog id="course-list" aria-labelledby="course-list-title">
-<div class="dialog-head"><h2 id="course-list-title">选择课程</h2><button data-close aria-label="关闭课程目录">✕</button></div>
+<div class="dialog-head"><h2 id="course-list-title">选择课程</h2><button data-close autofocus aria-label="关闭课程目录">✕</button></div>
+<div id="catalog-tabs" role="group" aria-label="课程分类"><button id="by-stage" aria-pressed="true">分阶段学习</button><button id="by-topic" aria-pressed="false">专项练习</button></div>
 <input id="course-search" type="search" placeholder="搜课名或知识点，如打吃、死活" aria-label="搜索课程">
 <div id="lessons"></div></dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title"><div class="dialog-head"><span class="section-label">YOUR GAME</span><button data-close aria-label="关闭设置">✕</button></div><h2 id="settings-title">设置</h2><p>调整棋局偏好，安装应用或检查版本更新。</p>
