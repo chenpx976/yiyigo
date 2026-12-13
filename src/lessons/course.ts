@@ -19,7 +19,7 @@ export function tokens(line = "") {
 export function playKey(game: Go, key: string) {
   return game.play(key === "pass" ? null : indexOfPoint(key, game.n));
 }
-export function position(n: number, p: Problem) {
+export function position(n: number, p: Pick<Problem, "black" | "white" | "turn" | "prefix">) {
   const game = new Go(n);
   for (const color of [1, 2] as const)
     for (const key of tokens(color === 1 ? p.black : p.white)) {

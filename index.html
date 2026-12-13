@@ -16,9 +16,9 @@
     <div class="course-tools"><button id="catalog">课程目录</button><span id="course-progress"></span><button id="leave-course">回到原局</button></div>
     <div class="course-meter"><i></i></div>
     <div class="course-body">
-      <div id="course-route"><p id="course-step"></p><select id="course-jump" aria-label="选择本课进度"></select></div><h2 id="course-title"></h2>
-      <div id="lesson-tools"><button id="guide-toggle" aria-controls="guide-text">图解</button><button data-pen-toggle>标记</button></div>
-      <div id="guide-text" hidden></div>
+      <div id="course-route"><p id="course-step"></p><select id="course-jump" aria-label="选择本课进度"></select></div><div class="lesson-heading"><h2 id="course-title"></h2>
+      <div id="lesson-tools"><button id="guide-toggle" aria-controls="guide-text">回看演示</button><button data-pen-toggle>标记</button></div></div>
+      <div id="guide-text" aria-live="polite" hidden></div>
       <p id="question"></p><div id="notation"></div>
       <div id="choices"></div>
       <div id="feedback" aria-live="polite"></div>

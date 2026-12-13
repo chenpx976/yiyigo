@@ -64,11 +64,19 @@ test(
     await click("完成");
     await click("学围棋");
     assert.match(await page.innerText("#guide-text"), /交叉点/);
-    assert.equal(await page.locator("[data-figure]").count(), 3);
-    await click("收起图解");
-    assert.equal(await page.locator("[data-figure]").count(), 0);
-    await click("看图解");
+    assert.equal(await page.locator("[data-figure]").count(), 1);
+    await stone("E5");
+    assert.equal(await page.getAttribute("#board", "data-stone-count"), "0");
+    await click("下一步");
+    await page.locator('[aria-label^="A1 "][data-figure]').waitFor();
+    await page.reload();
+    await page.locator(".intersection").first().waitFor();
+    await click("学围棋");
+    assert.match(await page.innerText("#guide-text"), /角上/);
+    await click("上一步");
+    await page.locator('[aria-label^="C6 "][data-figure]').waitFor();
     await lesson(1);
+    await click("下一步");
     await page.screenshot({ path: "artifacts/teaching-desktop.png" });
     const checkColumns = async (n) => {
       const cards = page.locator("[data-lesson]");
@@ -97,6 +105,17 @@ test(
     await checkColumns(3);
     await page.screenshot({ path: "artifacts/teaching-catalog-desktop.png" });
     await click("关闭课程目录");
+    for (let i = 0; i < 4; i++) await click("下一步");
+    assert.match(await page.innerText("#guide-text"), /提子/);
+    await page.locator('[aria-label^="C4 空"]').waitFor();
+    await click("上一步");
+    await page.locator('[aria-label^="C4 白"]').waitFor();
+    await click("下一步");
+    await click("下一步");
+    await click("换图练习");
+    assert.equal(await page.locator("[data-figure]").count(), 0);
+    await click("回看演示");
+    await click("直接练习");
     await stone("D6");
     assert.match(await page.innerText("#feedback"), /E6/);
     await click("再试一次");
@@ -115,6 +134,7 @@ test(
     await click("下一题");
     await stone("J8");
     await click("下一课");
+    await click("直接练习");
     await click("7 口");
     await click("回到原局");
     assert.equal(await saved(), before);
@@ -127,6 +147,7 @@ test(
     assert.match(await page.innerText("#review-count"), /第 1 /);
     await click("学围棋");
     await lesson(18);
+    await click("直接练习");
     await stone("K8");
     await click("下一题");
     await stone("J9");
@@ -153,8 +174,8 @@ test(
     await click("ABC");
     await stone("B2");
     await stone("D3");
-    assert.equal(await page.locator('[data-drawn="D"]').count(), 1);
-    assert.equal(await page.locator('[data-drawn="E"]').count(), 1);
+    assert.equal(await page.locator('[data-drawn="A"]').count(), 1);
+    assert.equal(await page.locator('[data-drawn="B"]').count(), 1);
     await click("□");
     await stone("F6");
     await page.screenshot({
@@ -165,10 +186,19 @@ test(
     assert.equal(await page.getAttribute("#board", "data-stone-count"), "0");
     await click("清空标记");
     await click("完成");
+    const nextButton = page.locator("#course-actions .gold");
+    const firstRect = await nextButton.boundingBox();
+    await click("下一步");
+    const secondRect = await nextButton.boundingBox();
+    assert.equal(firstRect.x, secondRect.x);
+    assert.ok(secondRect.y + secondRect.height < 844);
+    assert.equal(await page.locator("[data-drawn]").count(), 0);
+    await click("直接练习");
     await stone("E5");
     await click("下一题");
-    assert.match(await page.innerText("#guide-text"), /坐标/);
+    assert.match(await page.innerText("#question"), /横向/);
     await lesson(30);
+    await click("直接练习");
     await stone("F17");
     await click("下一题");
     await page.screenshot({
@@ -198,6 +228,7 @@ test(
     await click("黑胜 9.5 目");
     await click("查看学习记录");
     await page.locator('[data-lesson="6"]').click();
+    await click("直接练习");
     await click("整局挑战");
     await stone("E5");
     await page.waitForFunction(
@@ -288,12 +319,19 @@ test(
     );
     await page.locator(".intersection").first().waitFor();
     await page.click("#learn-tab");
-    await page.selectOption("#course-delay", "0");
+    const { guides } = await server.ssrLoadModule("/src/lessons/guides.ts");
     const { course } = await server.ssrLoadModule("/src/lessons/course.ts");
     for (const lesson of course) {
       await page.click("#catalog");
       await page.click('[data-lesson="' + lesson.id + '"]');
       assert.ok(await page.isVisible("#guide-text"), lesson.title);
+      for (const frame of guides[lesson.id].steps) {
+        assert.equal(await page.innerText("#guide-text"), frame.text);
+        await page.locator("#course-actions .gold").click();
+      }
+      assert.equal(await page.locator("[data-figure]").count(), 0);
+      assert.ok(await page.isHidden("#guide-text"));
+      await page.selectOption("#course-delay", "0");
       for (const [j, p] of lesson.problems.entries()) {
         const key = Object.keys(p.answers)[0];
         const actual = await page.innerText("#question");

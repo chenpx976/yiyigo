@@ -458,7 +458,24 @@
   outline-offset: -2px;
   background: #ffffff15;
 }
+.demonstrating .lesson-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.demonstrating #lesson-tools {
+  flex-shrink: 0;
+}
+.demonstrating #course-actions button {
+  flex: 1;
+  min-height: 44px;
+}
+.demonstrating #course-actions button:disabled {
+  opacity: 0.45;
+}
 #guide-text {
+  min-height: calc(3lh + 20px);
   line-height: 1.65;
   font-size: 15px;
   padding: 10px 12px;

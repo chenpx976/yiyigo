@@ -1,4 +1,4 @@
-import { guides } from "../src/lessons/guides";
+import { guides, demoPosition } from "../src/lessons/guides";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -43,17 +43,32 @@ test("lesson catalog and original records agree", () => {
 for (const lesson of course) {
   test(lesson.title, () => {
     const guide = guides[lesson.id];
-    assert.ok(guide.text);
-    const marked = new Set<number>();
-    for (const line of Object.values(guide.marks)) {
-      for (const mark of tokens(line)) {
-        const [key, label] = mark.split(":");
-        const point = indexOfPoint(key, lesson.n);
-        assert.ok(label && !marked.has(point), mark);
-        marked.add(point);
+    assert.ok(guide.steps.length >= 3 && guide.steps.some((f) => f.move));
+    for (const [i, frame] of guide.steps.entries()) {
+      assert.ok(frame.text);
+      const game = demoPosition(lesson, i);
+      assert.ok(
+        groups(game).every((g) => g.liberties.size > 0),
+        frame.text,
+      );
+      if (i === guide.steps.length - 1)
+        assert.notDeepEqual(
+          game.board,
+          position(lesson.n, lesson.problems[0]).board,
+        );
+      if (lesson.id === 1)
+        assert.equal(game.board[indexOfPoint("C4", 9)], i < 5 ? 2 : 0);
+      const marked = new Set<number>();
+      for (const line of Object.values(frame.marks)) {
+        for (const mark of tokens(line)) {
+          const [key, label] = mark.split(":");
+          const point = indexOfPoint(key, lesson.n);
+          assert.ok(label && !marked.has(point), mark);
+          marked.add(point);
+        }
       }
+      assert.ok(marked.size >= 1);
     }
-    assert.ok(marked.size >= 2);
     assert.ok(lesson.problems.length >= 3);
     assert.ok(lesson.problems.some((p) => !p.choices));
     for (const p of lesson.problems) {

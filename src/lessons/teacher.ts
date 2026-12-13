@@ -1,4 +1,4 @@
-import { guides, firstSteps } from "./guides";
+import { guides, demoPosition } from "./guides";
 import { Go, type Kifu, gameFromKifu } from "../engine";
 import { coord, groups, restorePosition } from "../position";
 import {
@@ -22,6 +22,7 @@ const search = byId("course-search") as HTMLInputElement;
 const pad = (i: number) => String(i).padStart(2, "0");
 const storageKey = "yiyigo-teaching-v1";
 type Progress = {
+  intros?: Record<number, number>;
   version?: number;
   current: number;
   delay?: number;
@@ -85,8 +86,10 @@ function load(): Progress {
       ["steps", "results", "matches"].every(
         (k) => data[k] && typeof data[k] === "object",
       )
-    )
+    ) {
+      if (!data.intros || typeof data.intros !== "object") delete data.intros;
       return migrate(data);
+    }
   } catch {
     /* Storage can be disabled. */
   }
@@ -126,7 +129,7 @@ export class Teacher {
   private feedback: Feedback = "ready";
   private note = "";
   private hint = 0;
-  private diagram = true;
+  private demoIndex?: number;
   private pinned = -1;
   private worker?: Worker;
   private manual = false;
@@ -154,13 +157,17 @@ export class Teacher {
     ).every((r) => r === "guided" || r === "solo");
   }
   constructor(
-    private draw: (game: Go, pin: number, animate: boolean) => void,
+    private draw: (
+      game: Go,
+      pin: number,
+      animate: boolean,
+      quiet: boolean,
+    ) => void,
     leave: () => void,
     private ping: () => void,
   ) {
     byId("guide-toggle").onclick = () => {
-      this.diagram = !this.diagram;
-      this.render();
+      this.frame(0);
     };
     byId("catalog").onclick = () => this.catalog();
     byId("leave-course").onclick = leave;
@@ -168,7 +175,7 @@ export class Teacher {
     byId("by-stage").onclick = () => this.showTopics(false);
     byId("by-topic").onclick = () => this.showTopics(true);
     this.jump.onchange = () =>
-      this.open(this.lesson.id, Number(this.jump.value));
+      this.open(this.lesson.id, Number(this.jump.value), false);
     this.delay.value = String(this.progress.delay ?? 1);
     this.delay.onchange = () => {
       this.progress.delay = Number(this.delay.value);
@@ -293,7 +300,7 @@ export class Teacher {
             name,
             () => {
               list.close();
-              this.open(id, num - 1);
+              this.open(id, num - 1, false);
             },
             id === this.lesson.id && this.step === num - 1 ? "current" : "",
           );
@@ -397,14 +404,14 @@ export class Teacher {
     this.zoom(false);
     this.highlight(-1);
   }
-  private begin(stage: Stage, game: Go) {
+  private begin(stage: Stage, game: Go, frame?: number) {
     this.zoom(false);
     this.cancel();
     this.stage = stage;
     this.game = game;
     this.active = true;
     this.feedback = "ready";
-    this.diagram = true;
+    this.demoIndex = frame;
     this.hint = 0;
     this.pinned = -1;
     this.trace = [];
@@ -417,7 +424,11 @@ export class Teacher {
     byId("teacher").hidden = false;
     this.render();
   }
-  open(id = this.progress.current, step = this.progress.steps[id] ?? 0) {
+  open(
+    id = this.progress.current,
+    step = this.progress.steps[id] ?? 0,
+    intro?: boolean,
+  ) {
     delete this.progress.advanceFrom;
     this.progress.current = id;
     const entry = this.lesson;
@@ -434,6 +445,16 @@ export class Teacher {
       this.begin({ kind: "match" }, g);
       this.bot();
     } else {
+      const intros = (this.progress.intros ??= {});
+      const index =
+        intro === false
+          ? -1
+          : intro === true
+            ? 0
+            : (intros[id] ?? (step === 0 ? 0 : -1));
+      const frame =
+        Number.isInteger(index) && guides[id].steps[index] ? index : undefined;
+      intros[id] = frame ?? -1;
       const readingIndex = id === 38 ? step : -1;
       const problem = entry.problems[step];
       const initial = position(entry.n, problem);
@@ -445,6 +466,7 @@ export class Teacher {
           readingIndex: readingIndex >= 0 ? readingIndex : undefined,
         },
         restorePosition(initial),
+        frame,
       );
     }
     this.save();
@@ -472,26 +494,43 @@ export class Teacher {
     wrap.scrollLeft = (wrap.scrollWidth - wrap.clientWidth) / 2;
     wrap.scrollTop = (wrap.scrollHeight - wrap.clientHeight) / 2;
   }
-  private diagramView(shown: Go) {
-    const toggle = byId("guide-toggle");
-    const text = byId("guide-text");
-    const guide =
-      this.step === 0
-        ? guides[this.lesson.id]
-        : this.lesson.id === 39
-          ? firstSteps[this.step]
-          : undefined;
-    const available =
-      this.active &&
-      this.stage.kind === "problem" &&
-      guide &&
-      this.feedback === "ready";
-    toggle.hidden = !available;
-    text.hidden = !available || !this.diagram;
-    toggle.textContent = this.diagram ? "收起图解" : "看图解";
-    toggle.setAttribute("aria-expanded", String(!text.hidden));
-    if (text.hidden || !guide) return;
-    text.textContent = guide.text;
+  private frame(index: number) {
+    this.stopAdvance();
+    const id = this.lesson.id;
+    delete this.progress.advanceFrom;
+    const animate =
+      this.demoIndex !== undefined && index === this.demoIndex + 1;
+    this.demoIndex = guides[id].steps[index] ? index : undefined;
+    (this.progress.intros ??= {})[id] = this.demoIndex ?? -1;
+    this.save();
+    this.render(animate && this.demoIndex !== undefined);
+  }
+  private renderDemo(index: number, animate: boolean) {
+    const steps = guides[this.lesson.id].steps;
+    const guide = steps[index];
+    const last = index === steps.length - 1;
+    const shown = demoPosition(this.lesson, index);
+    this.jump.add(new Option("逐步讲解", "-1"), 0);
+    this.jump.value = "-1";
+    byId("course-step").textContent =
+      shown.n + " 路 · 演示 " + (index + 1) + " / " + steps.length;
+    byId("teacher").querySelector("i")!.style.width =
+      (100 * (index + 1)) / steps.length + "%";
+    byId("guide-text").textContent = guide.text;
+    byId("feedback").textContent = "";
+    button("course-actions", "上一步", () => this.frame(index - 1)).disabled =
+      index === 0;
+    button(
+      "course-actions",
+      last ? "换图练习" : "下一步",
+      () => this.frame(index + 1),
+      "gold",
+    );
+    if (!last)
+      button("course-foot", "直接练习", () => this.frame(steps.length));
+    if (index > 0) button("course-foot", "重看演示", () => this.frame(0));
+    this.draw(shown, -1, animate, true);
+    this.highlight(-1);
     const points = byId("board").querySelectorAll<HTMLElement>(".intersection");
     for (const [color, line] of Object.entries(guide.marks)) {
       for (const token of tokens(line)) {
@@ -575,6 +614,7 @@ export class Teacher {
     this.render();
   }
   activate(i: number | null) {
+    if (this.demoIndex !== undefined) return;
     const stage = this.stage,
       g = this.game;
     if (stage.kind === "match") {
@@ -864,7 +904,12 @@ export class Teacher {
       l = this.lesson;
     const guess = stage.kind === "guess";
     this.jump.hidden = guess;
-    byId("course-options").hidden = stage.kind !== "problem";
+    const demo = this.demoIndex !== undefined;
+    byId("teacher").classList.toggle("demonstrating", demo);
+    byId("course-options").hidden = stage.kind !== "problem" || demo;
+    byId("guide-toggle").hidden = stage.kind !== "problem" || demo;
+    byId("guide-text").hidden = !demo;
+    byId("question").hidden = demo;
     if (!guess) this.stepPicker();
     const total = this.count(l.id);
     const done = course.filter((c) => this.completed(c.id)).length;
@@ -878,6 +923,8 @@ export class Teacher {
     byId("course-title").textContent = guess
       ? "猜下一手"
       : serial(l.id) + "　" + l.title;
+    if (this.demoIndex !== undefined)
+      return this.renderDemo(this.demoIndex, animate);
     const who = g.turn === 1 ? "黑" : "白";
     const meta = guess
       ? "实战第 " + (stage.cursor + 1) + " 手"
@@ -1037,7 +1084,7 @@ export class Teacher {
         }
       }
       if (l.match) foot("整局挑战", () => this.open(l.id, total - 1));
-      if (l.id === 30) foot("连续摆谱", () => this.open(38, 0));
+      if (l.id === 30) foot("连续摆谱", () => this.open(38, 0, false));
     }
     if (g.n === 19) {
       const wrap = byId("board").parentElement!;
@@ -1048,8 +1095,9 @@ export class Teacher {
       });
     }
     if (!guess) {
-      if (this.step > 0) foot("上一题", () => this.open(l.id, this.step - 1));
-      if (this.step > 0) foot("从头学", () => this.open(l.id, 0));
+      if (this.step > 0)
+        foot("上一题", () => this.open(l.id, this.step - 1, false));
+      if (this.step > 0) foot("从头学", () => this.open(l.id, 0, true));
       if (
         stage.kind === "problem" &&
         this.feedback !== "success" &&
@@ -1071,7 +1119,7 @@ export class Teacher {
       this.preview !== undefined && stage.kind === "problem"
         ? describeMove(shown)
         : this.note;
-    this.draw(shown, this.pinned, animate);
+    this.draw(shown, this.pinned, animate, stage.kind === "problem");
     if (animate) this.ping();
     const mark =
       stage.kind === "problem" &&
@@ -1084,6 +1132,5 @@ export class Teacher {
       mark && mark !== "pass" ? indexOfPoint(mark, g.n) : this.pinned,
     );
     this.annotate(shown);
-    this.diagramView(shown);
   }
 }

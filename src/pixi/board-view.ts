@@ -28,6 +28,7 @@ export class BoardView {
   private analysis = analyzeConnections(this.game);
   private model!: SurfaceModel;
   private influence = new InfluenceTransition();
+  private quiet=false;
   private atari = atariGroups(this.game);
   private cuts = cutCandidates(this.game);
   private previews = new Map<number, MoveHint>();
@@ -65,7 +66,7 @@ export class BoardView {
     this.reduced.addEventListener('change',this.motion);
     this.host.dataset.renderer='pixi-webgl';
   }
-  private motion = () => {this.time=this.deadline;this.render(this.game,this.selected,false,this.interactive);};
+  private motion = () => {this.time=this.deadline;this.render(this.game,this.selected,false,this.interactive,this.quiet);};
   private visibility = () => {
     cancelAnimationFrame(this.frame);this.frame=0;this.lastFrame=0;this.monitor.rest();
     if(!document.hidden&&this.visible&&this.ready){this.time=this.deadline;this.rebuild(false,'sample');this.draw();}
@@ -77,7 +78,8 @@ export class BoardView {
     if(size===this.size)return;
     this.size=size;this.renderer.setSize(size);this.host.dataset.renderScale=(size/Math.max(1,width)).toFixed(2);this.draw();
   }
-  render(game:Go, selected:number, animate=false, interactive=true) {
+  render(game:Go, selected:number, animate=false, interactive=true, quiet=false) {
+    this.quiet=quiet;
     if(!this.ready||this.disposed)return;
     const key=`${game.n}:${game.turn}:${game.board.join('')}`;
     const resized=game.n!==this.game.n;
@@ -126,7 +128,7 @@ export class BoardView {
     if(this.showAll&&this.doubles===null){this.doubles=[];for(let i=0;i<this.game.board.length;i++)if(!this.game.board[i]&&this.hint(i).doubleAtari)this.doubles.push(i);}
     const preview=this.interactive&&this.selected>=0&&!this.game.board[this.selected]?this.hint(this.selected):null;
     let eyes:EyeAnalysis|null=null;
-    if(this.showEyes&&this.selected>=0){
+    if(!this.quiet&&this.showEyes&&this.selected>=0){
       if(!this.eyeCache.has(this.selected)){
         const result=analyzeEyes(this.game,this.selected);this.eyeCache.set(this.selected,result);
         if(result){
@@ -157,7 +159,7 @@ export class BoardView {
     this.host.dataset.eyeRegions=String(eyes?.regions.length??0);
     this.host.dataset.eyeCandidates=String(eyes?.candidates.length??0);
     this.host.dataset.twoEyes=String(eyes?.alive??false);
-    this.renderer.setHints({eyes,eyeDemo:demo?.point,eyeAttack:attack,game:this.game,atari:this.atari,cuts:this.cuts,preview,selected:this.selected,showAll:this.showAll,doubles:this.doubles??[]});
+    this.renderer.setHints({eyes,eyeDemo:demo?.point,eyeAttack:attack,game:this.game,atari:this.quiet?[]:this.atari,cuts:this.quiet?[]:this.cuts,preview,selected:this.selected,showAll:!this.quiet&&this.showAll,doubles:this.quiet?[]:this.doubles??[]});
     this.host.dataset.atari=String(this.atari.length);
     this.host.dataset.doubleAtari=String(preview?.doubleAtari??false);
     this.host.dataset.cuts=String(this.cuts.length);

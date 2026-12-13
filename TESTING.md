@@ -1,6 +1,14 @@
+# 分步演示与换图练习（2026-12-13）
+
+39 课共 144 步。课程测试按围棋规则逐步重放，检查标记位置、气、提子以及演示末图与第一题不同。浏览器逐课看完演示、清除讲解标记并完成练习。另测刷新续看、演示期间点棋盘不会落子、提子后退回上一步、回看与跳过。
+
+[手机首步](artifacts/teaching-basics-mobile.png)只圈出一个交叉点。[桌面提子课](artifacts/teaching-desktop.png)标出白棋的两口气。使用 Chromium 模拟手机尺寸，尚未做真机和初学者试课。
+
+本轮通过 npm run check（278 项）、test:browser（13 项）、test:pixi（3 项）、test:pwa（1 项）。
+
 # 学围棋互动课程（2026-12-13）
 
-[第一课](artifacts/teaching-basics-mobile.png)用角、边、中间三个标记引导落子。[手机标记工具](artifacts/teaching-marks-mobile.png)测试在同一局面标字母和图形，验证棋子数不变。自由对弈另测字母和数字编号、颜色、撤销与清空标记，原局存档不变。
+[第一课](artifacts/teaching-basics-mobile.png)从蓝圈标出的交叉点讲起。[手机标记工具](artifacts/teaching-marks-mobile.png)测试在同一局面标字母和图形，验证棋子数不变。自由对弈另测字母和数字编号、颜色、撤销与清空标记，原局存档不变。
 
 课程目录按[手机两列](artifacts/teaching-catalog-mobile.png)和[桌面三列](artifacts/teaching-catalog-desktop.png)验收，检查各卡片文字和进度条没有溢出。浏览器测试还覆盖默认 1 秒跳题和从专项搜索直达双打吃题。
 

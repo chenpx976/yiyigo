@@ -51,9 +51,9 @@ const msg = (s: string) => {
 setupPwa(()=>persist(review?savedGame:game));
 const board = new BoardView(get("board"), activate, i=>{if(!teacher.active)inspect(i)});
 const marks = new BoardMarks(()=>{stop();teacher.pauseForMarks()});
-const teacher = new Teacher((g,pin,animate)=>{
+const teacher = new Teacher((g,pin,animate,quiet)=>{
   marks.sync(g);
-  board.render(g,pin,animate);
+  board.render(g,pin,animate,!quiet,quiet);
 }, exitCourse, ping);
 function enterCourse(start:()=>void){
   if(lessonReturn)closeLesson();
