@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-B6tgZfDC.js"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-CNrZwlhP.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/CanvasPool-CKS4Uce1.js">
   <link rel="modulepreload" crossorigin href="./assets/canvasUtils-CQKG2nea.js">
   <link rel="modulepreload" crossorigin href="./assets/init-xQkMRtoW.js">
   <link rel="modulepreload" crossorigin href="./assets/RenderTargetSystem-Bh6OvD12.js">
   <link rel="modulepreload" crossorigin href="./assets/getTextureBatchBindGroup-DpA_MlHY.js">
   <link rel="modulepreload" crossorigin href="./assets/CanvasRenderer-Z0t2aJqe.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-DII0n_QA.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-DVHzsh-u.css">
 </head>
 <body>
 <header class="app-header">
@@ -23,11 +23,12 @@
     <div class="course-tools"><button id="catalog">课程目录</button><span id="course-progress"></span><button id="leave-course">回到原局</button></div>
     <div class="course-meter"><i></i></div>
     <div class="course-body">
-      <p id="course-step"></p><h2 id="course-title"></h2>
+      <div id="course-route"><p id="course-step"></p><select id="course-jump" aria-label="选择本课进度"></select></div><h2 id="course-title"></h2>
       <p id="question"></p><div id="notation"></div>
       <div id="choices"></div>
       <div id="feedback" aria-live="polite"></div>
       <div id="course-actions"></div>
+      <div id="course-options"><label>自动继续 <select id="course-delay"><option value="0">关闭</option><option value="3">3 秒</option><option value="6" selected>6 秒</option><option value="10">10 秒</option></select></label><button id="course-pause" hidden></button></div>
       <div id="course-foot"></div>
       <small id="course-warning" role="status"></small>
     </div>
