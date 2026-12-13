@@ -1,0 +1,228 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { createServer } from "vite";
+
+test(
+  "Interactive course, saved game and replay isolation",
+  { timeout: 180000 },
+  async (t) => {
+    const server = await createServer({
+      server: { host: "127.0.0.1", port: 0 },
+      logLevel: "error",
+    });
+    await server.listen();
+    t.after(() => server.close());
+    const browser = await chromium.launch({
+      args: ["--enable-unsafe-swiftshader"],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({
+      viewport: { width: 1240, height: 810 },
+      reducedMotion: "reduce",
+    });
+    const errors = [];
+    page.on("pageerror", (e) => {
+      console.error(e);
+      errors.push(e.message);
+    });
+    page.setDefaultTimeout(6000);
+    await page.goto(
+      "http://127.0.0.1:" + server.httpServer.address().port + "/",
+    );
+    const click = (label) =>
+      page.getByRole("button", { name: label, exact: true }).click();
+    const stone = (key) =>
+      page.locator('.intersection[aria-label^="' + key + ' "]').click();
+    const lesson = async (id) => {
+      await click("课程目录");
+      await page.locator('[data-lesson="' + id + '"]').click();
+    };
+    const saved = () => page.evaluate(() => localStorage.getItem("yiyigo-v1"));
+    await stone("B2");
+    const before = await saved();
+    await click("学围棋");
+    await page.screenshot({ path: "artifacts/teaching-desktop.png" });
+    await stone("D6");
+    assert.match(await page.innerText("#feedback"), /E6/);
+    await click("再试一次");
+    await click("给点提示");
+    await click("看答案");
+    await page.locator('.suggested[aria-label^="E6 "]').waitFor();
+    await stone("E6");
+    assert.match(await page.innerText("#feedback"), /提子/);
+    await click("下一题");
+    await stone("A2");
+    await click("下一题");
+    await stone("J8");
+    await click("下一课");
+    await click("7 口");
+    await click("回到原局");
+    assert.equal(await saved(), before);
+    assert.equal(await page.getAttribute("#board", "data-stone-count"), "1");
+    await click("名局回响");
+    await click("下一手");
+    await click("猜下一手");
+    await click("看实战");
+    await click("回到原局");
+    assert.match(await page.innerText("#review-count"), /第 1 /);
+    await click("学围棋");
+    await lesson(18);
+    await stone("K8");
+    await click("下一题");
+    await stone("J9");
+    assert.match(await page.innerText("#feedback"), /J8/);
+    await click("再试一次");
+    await stone("K7");
+    assert.match(await page.innerText("#feedback"), /四气/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await lesson(30);
+    await stone("F17");
+    await click("下一题");
+    await page.screenshot({
+      path: "artifacts/teaching-mobile.png",
+      fullPage: true,
+    });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await click("局部放大");
+    assert.ok(
+      await page
+        .locator(".board-wrap")
+        .evaluate((e) => e.scrollWidth > e.clientWidth * 1.8),
+    );
+    await click("全盘");
+    await stone("D6");
+    await click("连续摆谱");
+    for (const key of "E5 C7 C5 E7 E3 G6 F6 G7 F7 F8 G8 H8 E8 G9 D7 D8 E6 E9 G5 C6".split(
+      " ",
+    )) {
+      await stone(key);
+      await click("下一题");
+    }
+    await click("黑胜 9.5 目");
+    await click("查看学习记录");
+    await page.locator('[data-lesson="6"]').click();
+    await click("整局挑战");
+    await stone("E5");
+    await page.waitForFunction(
+      () => document.querySelector("#board").dataset.stoneCount === "2",
+    );
+    await page.reload();
+    await page.locator(".intersection").first().waitFor();
+    await click("学围棋");
+    assert.equal(await page.getAttribute("#board", "data-stone-count"), "2");
+    await click("同屏双人");
+    await click("停一手");
+    await click("停一手");
+    await click("收官");
+    await click("回到终局");
+    await click("继续对弈");
+    await click("回到原局");
+    assert.equal(await saved(), before);
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  "Every course can be solved with the board and its visible actions",
+  { timeout: 180000 },
+  async (t) => {
+    const server = await createServer({
+      server: { host: "127.0.0.1", port: 0 },
+      logLevel: "error",
+    });
+    await server.listen();
+    t.after(() => server.close());
+    const browser = await chromium.launch({
+      args: ["--enable-unsafe-swiftshader"],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.setDefaultTimeout(5000);
+    await page.goto(
+      "http://127.0.0.1:" + server.httpServer.address().port + "/",
+    );
+    await page.locator(".intersection").first().waitFor();
+    await page.click("#learn-tab");
+    const { course } = await server.ssrLoadModule("/src/lessons/course.ts");
+    for (const lesson of course) {
+      await page.click("#catalog");
+      await page.click('[data-lesson="' + lesson.id + '"]');
+      for (const [j, p] of lesson.problems.entries()) {
+        const key = Object.keys(p.answers)[0];
+        const actual = await page.innerText("#question");
+        assert.equal(actual, p.ask);
+        if (p.choices || key === "pass")
+          await page
+            .getByRole("button", {
+              name: key === "pass" ? "停一手" : key,
+              exact: true,
+            })
+            .click();
+        else
+          await page
+            .locator('.intersection[aria-label^="' + key + ' "]')
+            .click();
+        assert.equal(
+          await page.getAttribute("#feedback", "data-state"),
+          "success",
+          p.ask,
+        );
+        if (j + 1 < lesson.problems.length)
+          await page
+            .getByRole("button", { name: "下一题", exact: true })
+            .click();
+      }
+      if (lesson.match) {
+        await page.locator("#course-actions .gold").click();
+        assert.equal(
+          await page.locator(".intersection").count(),
+          lesson.n ** 2,
+        );
+        await page.getByRole("button", { name: "同屏双人" }).click();
+        for (const key of [
+          "A1",
+          "ABCDEFGHJKLMNOPQRST"[lesson.n - 1] + lesson.n,
+        ])
+          await page
+            .locator('.intersection[aria-label^="' + key + ' "]')
+            .click();
+        await page.getByRole("button", { name: "停一手" }).click();
+        await page.getByRole("button", { name: "停一手" }).click();
+        assert.equal(
+          await page.getByRole("button", { name: "确认数完" }).count(),
+          0,
+        );
+        await page.getByRole("button", { name: "继续对弈" }).click();
+        // Seal two territories and fill the central column in alternating order.
+        await page.evaluate((n) => {
+          const cols = "ABCDEFGHJKLMNOPQRST",
+            mid = (n - 1) / 2;
+          function place(c, y) {
+            document
+              .querySelector(
+                '.intersection[aria-label^="' + cols[c] + y + ' "]',
+              )
+              .click();
+          }
+          for (let y = 1; y <= n; y++) {
+            place(mid - 1, y);
+            place(mid + 1, y);
+          }
+          for (let y = 1; y <= n; y++) place(mid, y);
+        }, lesson.n);
+        await page.getByRole("button", { name: "停一手" }).click();
+        await page.getByRole("button", { name: "停一手" }).click();
+        await page.getByRole("button", { name: "确认数完" }).click();
+      }
+    }
+    assert.deepEqual(errors, []);
+    assert.equal(await page.innerText("#course-progress"), "29 / 30 课");
+  },
+);

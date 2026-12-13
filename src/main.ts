@@ -1,3 +1,4 @@
+import { Teacher } from "./lessons/teacher";
 import { eyeLessons, eyeLessonPosition, eyeReplyPosition } from "./eye-lessons";
 import { StoneSound } from "./stone-sound";
 import { setupPwa } from "./pwa";
@@ -47,7 +48,32 @@ const msg = (s: string) => {
   get("status").textContent = s + (saveFailed ? " 浏览器存储不可用；可导出 SGF 保存本局。" : "");
 };
 setupPwa(()=>persist(review?savedGame:game));
-const board = new BoardView(get("board"), activate, inspect);
+const board = new BoardView(get("board"), activate, i=>{if(!teacher.active)inspect(i)});
+const teacher = new Teacher((g,pin,animate)=>board.render(g,pin,animate), exitCourse, ping);
+function enterCourse(start:()=>void){
+  if(lessonReturn)closeLesson();
+  cancelBot();stop();recordLoader.cancel();
+  start();
+  syncMode();
+}
+function exitCourse(){
+  if(!teacher.active)return;
+  teacher.close();
+  syncMode();update();scheduleBot();
+  if(review&&!kifu)void loadRecord();
+}
+get("learn-tab").onclick=()=>{
+  if(teacher.active)get("catalog").click();
+  else enterCourse(()=>teacher.open());
+};
+get("learn-eyes").onclick=()=>{
+  get<HTMLDialogElement>("insight-dialog").close();
+  enterCourse(()=>teacher.open(8,0));
+};
+get("guess-move").onclick=()=>{
+  flushSeek();
+  if(kifu&&cursor<kifu.moves.length)enterCourse(()=>teacher.guess(kifu!,cursor));
+};
 get("eye-demo").onclick=()=>board.demonstrateEye();
 get("eye-own-first").onclick=()=>board.setEyeSide(false);
 get("eye-opponent-first").onclick=()=>board.setEyeSide(true);
@@ -161,7 +187,7 @@ function update(animate = false) {
     game.ended || (!review && opponent.value === "bot" && game.turn === 2);
   const canReplay = review && !!kifu?.moves.length;
   get<HTMLButtonElement>("prev").disabled = !canReplay || cursor <= 0;
-  get<HTMLButtonElement>("next").disabled = !canReplay || cursor >= (kifu?.moves.length ?? 0);
+  get<HTMLButtonElement>("guess-move").disabled = get<HTMLButtonElement>("next").disabled = !canReplay || cursor >= (kifu?.moves.length ?? 0);
   get<HTMLButtonElement>("auto").disabled = !canReplay;
   timeline.disabled = !canReplay;
   if (review && kifu) {
@@ -188,6 +214,7 @@ function update(animate = false) {
   }
 }
 function activate(i: number) {
+  if(teacher.active){teacher.activate(i);return}
   if (game.board[i]) {
     selected = i;
     update();
@@ -287,7 +314,7 @@ function syncMode() {
   document.querySelector<HTMLElement>('.review-transport')!.hidden=!!lessonReturn;
   get("play-panel").hidden = review;
   get("review-panel").hidden = !review;
-  for (const [id, active] of [["play-tab", !review&&!lessonReturn], ["review-tab", review&&!lessonReturn]] as const) {
+  for (const [id, active] of [["play-tab", !review&&!lessonReturn&&!teacher.active], ["review-tab", review&&!lessonReturn&&!teacher.active], ["learn-tab",teacher.active]] as const) {
     get(id).classList.toggle("active", active);
     get(id).setAttribute("aria-pressed", String(active));
   }
@@ -428,6 +455,7 @@ async function loadRecord() {
   );
 }
 get("review-tab").onclick = () => {
+  exitCourse();
   if(lessonReturn)closeLesson();
   if (review) return;
   cancelBot();
@@ -442,6 +470,7 @@ get("review-tab").onclick = () => {
   void loadRecord();
 };
 get("play-tab").onclick = () => {
+  exitCourse();
   if(lessonReturn)closeLesson();
   if (!review) return;
   recordLoader.cancel();
@@ -486,7 +515,7 @@ get("auto").onclick = () => {
   }, 900);
 };
 document.addEventListener('keydown', event => {
-  if (!review || lessonReturn || !kifu || event.defaultPrevented || event.isComposing ||
+  if (teacher.active || !review || lessonReturn || !kifu || event.defaultPrevented || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector('dialog[open]')) return;
   const target = event.target;
   if (target instanceof Element) {
@@ -569,6 +598,7 @@ if (import.meta.hot)
     cancelBot();
     recordLoader.cancel();
     stop();
+    teacher.close();
     board.destroy();
     stoneSound.destroy();
   });

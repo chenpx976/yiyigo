@@ -1,0 +1,856 @@
+import { Go, type Kifu, gameFromKifu } from "../engine";
+import { coord, groups, restorePosition } from "../position";
+import {
+  course,
+  chapters,
+  reading,
+  readingLine,
+  describeMove,
+  indexOfPoint,
+  playKey,
+  position,
+  tokens,
+} from "./course";
+import type { Problem } from "./schema";
+import "./teacher.css";
+
+const byId = (id: string) => document.getElementById(id)!;
+const list = byId("course-list") as HTMLDialogElement;
+const search = byId("course-search") as HTMLInputElement;
+const pad = (i: number) => String(i).padStart(2, "0");
+const storageKey = "yiyigo-teaching-v1";
+type Progress = {
+  current: number;
+  steps: Record<number, number>;
+  results: Record<string, "guided" | "solo" | "retry">;
+  matches: Record<number, (number | null)[]>;
+  manual?: Record<number, boolean>;
+};
+type Stage =
+  | { kind: "problem"; problem: Problem; initial: Go; readingIndex?: number }
+  | { kind: "match" }
+  | { kind: "guess"; record: Kifu; cursor: number; initial: Go };
+type Feedback = "ready" | "retry" | "success" | "explore";
+function load(): Progress {
+  const empty: Progress = { current: 1, steps: {}, results: {}, matches: {} };
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+    if (
+      data &&
+      Number.isInteger(data.current) &&
+      course[data.current - 1] &&
+      ["steps", "results", "matches"].every(
+        (k) => data[k] && typeof data[k] === "object",
+      )
+    )
+      return data;
+  } catch {
+    /* Storage can be disabled. */
+  }
+  return empty;
+}
+
+function button(
+  container: string,
+  label: string,
+  click: () => void,
+  style = "",
+) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.className = style;
+  b.onclick = click;
+  byId(container).append(b);
+  return b;
+}
+function keyOf(i: number | null, n: number) {
+  return i === null ? "pass" : coord(i, n);
+}
+function labelOf(key: string) {
+  return key === "pass" ? "停一手" : key;
+}
+
+export class Teacher {
+  active = false;
+  private progress = load();
+  private stage!: Stage;
+  private game = new Go();
+  private feedback: Feedback = "ready";
+  private note = "";
+  private hint = 0;
+  private pinned = -1;
+  private worker?: Worker;
+  private manual = false;
+  private trace: string[] = [];
+  private preview?: number;
+  private dead = new Set<number>();
+  private assisted = false;
+  private get lesson() {
+    return course[this.progress.current - 1];
+  }
+  private get step() {
+    return this.progress.steps[this.lesson.id] ?? 0;
+  }
+  private count(id: number) {
+    const item = course[id - 1];
+    return (
+      item.problems.length + (item.match ? 1 : id === 30 ? reading.length : 0)
+    );
+  }
+  private get key() {
+    return this.lesson.id + "." + this.step;
+  }
+  private completed(id: number) {
+    return Array.from(
+      { length: this.count(id) },
+      (_, i) => this.progress.results[id + "." + i],
+    ).every((r) => r === "guided" || r === "solo");
+  }
+  constructor(
+    private draw: (game: Go, pin: number, animate: boolean) => void,
+    leave: () => void,
+    private ping: () => void,
+  ) {
+    byId("catalog").onclick = () => this.catalog();
+    byId("leave-course").onclick = leave;
+    search.oninput = () => this.populate();
+  }
+  private save() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(this.progress));
+      byId("course-warning").textContent = "";
+    } catch {
+      byId("course-warning").textContent = "本次进度仅在当前页面保留。";
+    }
+  }
+  private populate() {
+    const parent = byId("lessons");
+    parent.replaceChildren();
+    const term = search.value.trim().toLowerCase();
+    for (const part of chapters) {
+      const end = chapters.find((c) => c.start > part.start)?.start ?? 31;
+      const items = course
+        .slice(part.start - 1, end - 1)
+        .filter((l) =>
+          [
+            pad(l.id),
+            l.title,
+            part.title,
+            ...l.problems.flatMap((p) => [
+              p.ask,
+              p.hint,
+              ...Object.values(p.answers),
+            ]),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(term),
+        );
+      if (!items.length) continue;
+      const title = document.createElement("h3");
+      title.textContent = part.title;
+      parent.append(title);
+      for (const item of items) {
+        const id = item.id,
+          step = this.progress.steps[id];
+        const result = Array.from(
+          { length: this.count(id) },
+          (_, i) => this.progress.results[id + "." + i],
+        );
+        const retry = result.indexOf("retry");
+        const status = this.completed(id)
+          ? result.includes("guided")
+            ? "跟做过"
+            : "已完成"
+          : retry >= 0
+            ? "待复习"
+            : step != null
+              ? "继续"
+              : "";
+        const b = button(
+          "lessons",
+          pad(id) + "　" + item.title,
+          () => {
+            list.close();
+            this.open(id, retry >= 0 ? retry : this.completed(id) ? 0 : step);
+          },
+          id === this.lesson.id ? "current" : "",
+        );
+        b.dataset.lesson = String(id);
+        const tag = document.createElement("small");
+        tag.textContent = status || item.n + " 路";
+        b.append(tag);
+      }
+    }
+    if (!parent.childElementCount)
+      parent.textContent = "没有找到课程，试试「气」或「收官」。";
+  }
+  private catalog() {
+    search.value = "";
+    this.populate();
+    list.showModal();
+    list.querySelector(".current")?.scrollIntoView({ block: "nearest" });
+  }
+  private cancel() {
+    this.worker?.terminate();
+    this.worker = undefined;
+  }
+  close() {
+    this.cancel();
+    this.active = false;
+    list.close();
+    byId("teacher").hidden = true;
+    document.body.classList.remove("learning");
+    this.zoom(false);
+    this.highlight(-1);
+  }
+  private begin(stage: Stage, game: Go) {
+    this.zoom(false);
+    this.cancel();
+    this.stage = stage;
+    this.game = game;
+    this.active = true;
+    this.feedback = "ready";
+    this.hint = 0;
+    this.pinned = -1;
+    this.trace = [];
+    this.note = "";
+    this.preview = undefined;
+    this.dead.clear();
+    this.manual =
+      stage.kind === "match" && this.progress.manual?.[this.lesson.id] === true;
+    document.body.classList.add("learning");
+    byId("teacher").hidden = false;
+    this.render();
+  }
+  open(id = this.progress.current, step = this.progress.steps[id] ?? 0) {
+    this.progress.current = id;
+    const entry = this.lesson;
+    if (!Number.isInteger(step) || step < 0 || step >= this.count(id)) step = 0;
+    this.progress.steps[id] = step;
+    this.assisted = false;
+    if (entry.match && step === entry.problems.length) {
+      const g = new Go(entry.n);
+      const moves = this.progress.matches[id];
+      if (Array.isArray(moves))
+        for (const move of moves) {
+          if (g.play(move)) break;
+        }
+      this.begin({ kind: "match" }, g);
+      this.bot();
+    } else {
+      const readingIndex = step - entry.problems.length;
+      const problem =
+        readingIndex >= 0 ? reading[readingIndex] : entry.problems[step];
+      const initial = position(readingIndex >= 0 ? 9 : entry.n, problem);
+      this.begin(
+        {
+          kind: "problem",
+          problem,
+          initial,
+          readingIndex: readingIndex >= 0 ? readingIndex : undefined,
+        },
+        restorePosition(initial),
+      );
+    }
+    this.save();
+  }
+  guess(record: Kifu, cursor: number) {
+    const initial = gameFromKifu(record);
+    for (const m of record.moves.slice(0, cursor)) initial.play(m.i, m.color);
+    this.begin(
+      { kind: "guess", record, cursor, initial },
+      restorePosition(initial),
+    );
+  }
+  private retry() {
+    const stage = this.stage;
+    if (stage.kind === "match") return;
+    this.begin(stage, restorePosition(stage.initial));
+  }
+  private zoom(enlarge: boolean) {
+    const wrap = byId("board").parentElement!;
+    wrap.classList.toggle("magnified", enlarge);
+    wrap.scrollLeft = (wrap.scrollWidth - wrap.clientWidth) / 2;
+    wrap.scrollTop = (wrap.scrollHeight - wrap.clientHeight) / 2;
+  }
+  private annotate(shown: Go) {
+    if (this.stage.kind !== "problem" || this.lesson.id < 27 || shown.n !== 9)
+      return;
+    const points =
+      byId("board").querySelectorAll<HTMLButtonElement>(".intersection");
+    shown.history.forEach((h, j) => {
+      if (h.move === null || !shown.board[h.move]) return;
+      const node = points[h.move];
+      node.dataset.mark = String(j + 1);
+      node.dataset.ink = h.color === 1 ? "light" : "dark";
+    });
+    if (this.lesson.id === 29 && shown.history.length === 18) {
+      for (const [key, mark] of [
+        ["H5", "△"],
+        ["H6", "A"],
+        ["G6", "B"],
+      ]) {
+        const point = points[indexOfPoint(key, 9)];
+        point.dataset.mark = mark;
+        if (mark !== "△") point.dataset.ink = "candidate";
+      }
+    }
+  }
+  private highlight(i: number) {
+    const board = byId("board");
+    board.querySelectorAll<HTMLElement>("[data-mark]").forEach((e) => {
+      delete e.dataset.mark;
+      delete e.dataset.ink;
+    });
+    board
+      .querySelectorAll(".suggested,.removed")
+      .forEach((e) => e.classList.remove("suggested", "removed"));
+    const points = board.querySelectorAll(".intersection");
+    points[i]?.classList.add("suggested");
+    if (this.active && this.preview === undefined)
+      for (const p of this.dead) points[p]?.classList.add("removed");
+  }
+  private record(success: boolean) {
+    if (this.stage.kind === "guess") return;
+    if (this.progress.results[this.key] !== "solo") {
+      this.progress.results[this.key] = success
+        ? this.assisted
+          ? "guided"
+          : "solo"
+        : "retry";
+    }
+    this.save();
+  }
+  private giveHint() {
+    if (this.stage.kind !== "problem") return;
+    this.assisted = true;
+    this.record(false);
+    const p = this.stage.problem;
+    this.hint++;
+    this.note =
+      this.hint === 1
+        ? p.hint
+        : "试试 " +
+          labelOf(Object.keys(p.answers)[0]) +
+          "。完成后换一题独立试试。";
+    this.render();
+  }
+  activate(i: number | null) {
+    const stage = this.stage,
+      g = this.game;
+    if (stage.kind === "match") {
+      if (this.preview !== undefined) return;
+      if (g.ended) {
+        if (i !== null && g.board[i]) {
+          const remove = !this.dead.has(i);
+          for (const s of g.group(i).stones)
+            if (remove) this.dead.add(s);
+            else this.dead.delete(s);
+          this.render();
+        }
+        return;
+      }
+      if (this.worker) return;
+    }
+    if (this.feedback === "success" || this.feedback === "retry") return;
+    if (
+      i !== null &&
+      g.board[i] &&
+      (stage.kind !== "problem" || stage.problem.kind !== "point")
+    ) {
+      this.pinned = i;
+      this.note =
+        coord(i, g.n) + " 这块棋有 " + g.group(i).liberties.size + " 口气。";
+      this.render();
+      return;
+    }
+    if (stage.kind === "match") {
+      this.matchMove(i);
+      return;
+    }
+    if (stage.kind === "problem" && stage.problem.choices) return;
+    const key = keyOf(i, g.n);
+    if (stage.kind === "problem" && this.feedback === "ready") {
+      this.answer(key);
+      return;
+    }
+    const error = g.play(i);
+    if (error) {
+      this.note = error;
+      this.render();
+      return;
+    }
+    this.pinned = -1;
+    this.feedback = "explore";
+    this.note = describeMove(g);
+    if (stage.kind === "guess" && g.history.length === stage.cursor + 1) {
+      this.note +=
+        stage.record.moves[stage.cursor].i === i
+          ? "和实战相同。"
+          : "可以继续试下，再比较实战。";
+    }
+    this.render(true);
+  }
+  private answer(key: string) {
+    if (this.stage.kind !== "problem" || this.feedback !== "ready") return;
+    const p = this.stage.problem;
+    const correct = Object.hasOwn(p.answers, key);
+    const isPlay = !p.choices && p.kind !== "point";
+    const error = isPlay ? playKey(this.game, key) : null;
+    if (error && !(p.kind === "illegal" && correct)) {
+      this.note = error + "。换个点试试。";
+      this.render();
+      return;
+    }
+    this.pinned = -1;
+    if (!correct) this.assisted = true;
+    this.record(correct);
+    this.feedback = correct ? "success" : "retry";
+    const line = tokens(correct ? p.reply?.[key] : p.wrong?.[key]);
+    this.trace = line;
+    this.note = correct
+      ? p.answers[key]
+      : p.choices
+        ? "再看看棋盘上的证据。"
+        : p.kind === "point"
+          ? "再找一找目标位置。"
+          : describeMove(this.game) +
+            "这是另一种走法。回到题目，试着完成指定目标。";
+    if (!correct) this.note += " " + p.hint;
+    if (error) this.note = error + "。" + this.note;
+    if (line.length) {
+      for (const move of line) playKey(this.game, move);
+      this.note +=
+        " " +
+        (line.length > 4
+          ? "还有 " + line.length + " 手变化，可逐手查看。"
+          : "续着 " + line.map(labelOf).join("、") + "。") +
+        describeMove(this.game);
+    }
+    if (p.kind === "point") this.pinned = indexOfPoint(key, this.game.n);
+    this.render(isPlay && !error);
+  }
+  private next() {
+    const id = this.lesson.id;
+    if (this.step + 1 < this.count(id)) {
+      this.open(id, this.step + 1);
+      return;
+    }
+    if (id === 30) {
+      this.catalog();
+      return;
+    }
+    const follow: Record<number, number> = {
+      6: 27,
+      27: 7,
+      12: 28,
+      28: 13,
+      18: 29,
+      29: 19,
+      26: 30,
+    };
+    this.open(follow[id] ?? id + 1);
+  }
+  private bot() {
+    const g = this.game;
+    if (this.manual || g.ended || g.turn !== 2) return;
+    const fallback = () => {
+      this.cancel();
+      this.manual = true;
+      this.note = "陪练暂不可用，请代白方落子。";
+      this.render();
+    };
+    try {
+      const worker = new Worker(new URL("../bot.worker.ts", import.meta.url), {
+        type: "module",
+      });
+      this.worker = worker;
+      worker.onmessage = ({ data }) => {
+        if (this.worker !== worker) return;
+        if (data.error) {
+          fallback();
+          return;
+        }
+        this.cancel();
+        this.matchMove(data.move);
+      };
+      worker.onerror = () => {
+        if (this.worker === worker) fallback();
+      };
+      worker.postMessage({ id: 1, position: g });
+      this.render();
+    } catch {
+      fallback();
+    }
+  }
+  private remember() {
+    this.progress.matches[this.lesson.id] = this.game.history.map(
+      (h) => h.move,
+    );
+    this.save();
+  }
+  private matchMove(i: number | null) {
+    const g = this.game;
+    const error = g.play(i);
+    this.note = error || describeMove(g);
+    if (!error) {
+      this.pinned = -1;
+      this.remember();
+    }
+    this.render(!error && i !== null);
+    if (!error) this.bot();
+  }
+  private undo() {
+    this.cancel();
+    this.dead.clear();
+    this.preview = undefined;
+    const g = this.game;
+    g.undo();
+    if (!this.manual && g.turn === 2) g.undo();
+    this.note = "已回到上一个决定。";
+    this.pinned = -1;
+    this.remember();
+    this.render();
+  }
+  private matchPanel() {
+    const g = this.game;
+    const act = (label: string, fn: () => void, cls = "") =>
+      button("course-actions", label, fn, cls);
+    const length = g.history.length;
+    if (g.ended) {
+      const score = restorePosition(g);
+      for (const i of this.dead) score.board[i] = 0;
+      const [, b, w] = score.score();
+      byId("question").textContent =
+        "面积试算 · 黑 " +
+        b +
+        "，白 " +
+        w +
+        "（含贴目 7.5）。" +
+        (b > w ? "黑" : "白") +
+        "领先 " +
+        Math.abs(b - w) +
+        "。点选整块死子，再点可撤销。争议处请续下。";
+      const prompts = [
+        "开局想围哪里？",
+        "中盘哪块棋最危险？",
+        "收官时还有哪条边界能推进？",
+      ];
+      for (const [j, f] of [0.16, 0.56, 0.9].entries()) {
+        act(["开局", "中盘", "收官"][j], () => {
+          this.preview = Math.max(0, Math.floor((length - 2) * f));
+          this.note = prompts[j];
+          this.render();
+        });
+      }
+      if (this.preview !== undefined) {
+        byId("question").textContent = "复盘 · 第 " + this.preview + " 手";
+        if (this.preview > 0)
+          act("上一手", () => {
+            this.preview = (this.preview ?? 1) - 1;
+            this.render();
+          });
+        if (this.preview < length)
+          act("下一手", () => {
+            this.preview = (this.preview ?? 0) + 1;
+            this.render();
+          });
+        act("回到终局", () => {
+          this.preview = undefined;
+          this.note = "";
+          this.render();
+        });
+        return;
+      }
+      const unclaimed = g.n * g.n - b - w + 7.5;
+      this.note = "";
+      if (!g.board.includes(1) || !g.board.includes(2) || unclaimed > g.n) {
+        this.note =
+          "还有 " +
+          unclaimed +
+          " 个点未归属。这盘练习先不计完成。请续下，检查双方边界和公点。";
+      } else
+        act(
+          "确认数完",
+          () => {
+            this.record(true);
+            this.next();
+          },
+          "gold",
+        );
+      act("继续对弈", () => {
+        g.undo();
+        g.undo();
+        this.dead.clear();
+        this.note = "已撤回双方停着。";
+        this.remember();
+        this.render();
+        this.bot();
+      });
+      return;
+    }
+    const warning = groups(g).find(
+      (x) => x.color === g.turn && x.liberties.size === 1,
+    );
+    byId("question").textContent = this.worker
+      ? "小弈正在思考白棋…"
+      : warning
+        ? coord(warning.anchor, g.n) + " 只剩一气。试试出逃、连接或反提。"
+        : g.passes
+          ? "上一手停着。检查边界与死活，再停一手就结束。"
+          : length < g.n
+            ? "从空盘下到双方停着。先选一片想围的地方。"
+            : length < (g.n * g.n) / 2
+              ? "看看双方哪块棋需要照顾。能离开这里抢大场吗？"
+              : "还有没封住的边界或可争的公点吗？双方连续停着后数棋。";
+    if (!this.worker) act("停一手", () => this.activate(null));
+    if (length && g.n >= 13 && !this.worker)
+      act("看形势", () => {
+        const [, black, white] = g.score(0);
+        this.note =
+          "按当前边界粗计，黑 " +
+          black +
+          "，白 " +
+          white +
+          "，未归属 " +
+          (g.n * g.n - black - white) +
+          "。未加贴目或判死活。检查哪些空还可能被打入。";
+        this.render();
+      });
+    if (length) act("悔棋", () => this.undo());
+    act(this.manual ? "交给小弈" : "同屏双人", () => {
+      this.cancel();
+      this.manual = !this.manual;
+      this.progress.manual ??= {};
+      this.progress.manual[this.lesson.id] = this.manual;
+      this.save();
+      this.render();
+      this.bot();
+    });
+  }
+  private render(animate = false) {
+    const stage = this.stage,
+      g = this.game,
+      l = this.lesson;
+    const guess = stage.kind === "guess";
+    const total = this.count(l.id);
+    const done = course.filter((c) => this.completed(c.id)).length;
+    const act = (label: string, fn: () => void, cls = "") =>
+      button("course-actions", label, fn, cls);
+    const foot = (label: string, fn: () => void) =>
+      button("course-foot", label, fn);
+    for (const id of ["choices", "course-actions", "course-foot", "notation"])
+      byId(id).replaceChildren();
+    byId("course-progress").textContent = done + " / 30 课";
+    byId("course-title").textContent = guess
+      ? "猜下一手"
+      : pad(l.id) + "　" + l.title;
+    const who = g.turn === 1 ? "黑" : "白";
+    const meta = guess
+      ? "实战第 " + (stage.cursor + 1) + " 手"
+      : stage.kind === "match"
+        ? "整局挑战 · " + g.history.length + " 手"
+        : "练习 " + (this.step + 1) + " / " + total;
+    const type =
+      this.feedback === "success"
+        ? "完成"
+        : this.feedback === "retry"
+          ? "看看变化"
+          : stage.kind === "problem" && stage.problem.choices
+            ? "选择答案"
+            : stage.kind === "problem" && stage.problem.kind === "point"
+              ? "点选位置"
+              : g.ended
+                ? "终局"
+                : who + "棋落子";
+    byId("course-step").textContent = g.n + " 路　·　" + meta + "　·　" + type;
+    byId("teacher").querySelector("i")!.style.width =
+      100 *
+        (guess
+          ? (stage.cursor + 1) / stage.record.moves.length
+          : (this.step + (this.feedback === "success" ? 1 : 0)) / total) +
+      "%";
+    if (stage.kind === "match") {
+      this.matchPanel();
+      foot("重新开局", () => {
+        if (g.history.length && !confirm("重新开始这盘教学对局？")) return;
+        delete this.progress.matches[l.id];
+        this.open();
+      });
+    } else if (stage.kind === "guess") {
+      const { cursor, record, initial } = stage;
+      byId("question").textContent =
+        "先想一想，这手要处理哪块棋？点棋盘试下，再和实战比较。";
+      act(
+        "看实战",
+        () => {
+          const m = record.moves[cursor];
+          this.game = restorePosition(initial);
+          this.game.play(m.i, m.color);
+          this.feedback = "success";
+          this.pinned = -1;
+          this.note = "实战 · " + describeMove(this.game);
+          const line = initial.history.map((h) => keyOf(h.move, g.n)).join(" ");
+          if (line && initial.history[0].board.every((cell) => cell === 0)) {
+            const annotated = course
+              .filter((item) => item.n === g.n)
+              .flatMap((item) => item.problems)
+              .find(
+                (p) =>
+                  !p.black &&
+                  !p.white &&
+                  !p.kind &&
+                  !p.choices &&
+                  p.prefix === line &&
+                  Object.hasOwn(p.answers, keyOf(m.i, g.n)),
+              );
+            if (annotated)
+              this.note += " " + annotated.answers[keyOf(m.i, g.n)];
+          }
+          this.render(true);
+        },
+        "gold",
+      );
+      act("重新猜", () => this.retry());
+      if (this.feedback === "success" && cursor + 1 < record.moves.length)
+        act("再猜一手", () => this.guess(record, cursor + 1));
+      else if (!g.ended && this.feedback !== "success")
+        act("停一手", () => this.activate(null));
+    } else {
+      const p = stage.problem;
+      byId("question").textContent = p.ask;
+      if (
+        stage.readingIndex !== undefined &&
+        stage.readingIndex < readingLine.length
+      ) {
+        const start = Math.floor(stage.readingIndex / 5) * 5;
+        for (let j = start; j < start + 5; j++) {
+          const tag = document.createElement("span");
+          tag.textContent = j + 1 + " " + readingLine[j];
+          byId("notation").append(tag);
+        }
+        const source = document.createElement("small");
+        source.textContent =
+          "1987 Mini-Go · 田以生 × 仓桥正行 · Andries Brouwer / CWI";
+        byId("notation").append(source);
+      }
+      if (this.feedback === "ready") {
+        if (p.choices)
+          for (const choice of p.choices)
+            button("choices", choice, () => this.answer(choice));
+        if (Object.hasOwn(p.answers, "pass"))
+          act("停一手", () => this.activate(null), "gold");
+        if (this.hint < 2)
+          act(this.hint ? "看答案" : "给点提示", () => this.giveHint());
+        if (!p.choices && p.kind !== "illegal")
+          act("自由试下", () => {
+            this.feedback = "explore";
+            this.note = "黑白轮流试下，随时回到题目。";
+            this.render();
+          });
+      } else if (this.feedback === "explore") {
+        act("回到题目", () => this.retry(), "gold");
+        if (g.history.length > stage.initial.history.length)
+          act("退一手", () => {
+            g.undo();
+            this.note = describeMove(g);
+            this.render();
+          });
+      } else {
+        if (this.feedback === "success") {
+          act(
+            this.step + 1 < total
+              ? l.match && this.step + 2 === total
+                ? "开始整局挑战"
+                : "下一题"
+              : l.id === 30
+                ? "查看学习记录"
+                : "下一课",
+            () => this.next(),
+            "gold",
+          );
+        }
+        act(
+          "再试一次",
+          () => {
+            if (this.feedback === "success") this.assisted = false;
+            this.retry();
+          },
+          this.feedback === "retry" ? "gold" : "",
+        );
+        if (this.trace.length && this.preview === undefined)
+          act("逐手看变化", () => {
+            this.preview = stage.initial.history.length + 1;
+            this.render();
+          });
+        if (this.preview !== undefined) {
+          if (this.preview > stage.initial.history.length + 1)
+            act("上一手", () => {
+              this.preview = (this.preview ?? 1) - 1;
+              this.render();
+            });
+          act(
+            "下一手",
+            () => {
+              this.preview =
+                this.preview! + 1 >= g.history.length
+                  ? undefined
+                  : this.preview! + 1;
+              this.render();
+            },
+            "gold",
+          );
+        }
+      }
+      if (l.match) foot("整局挑战", () => this.open(l.id, total - 1));
+      if (l.id === 30) foot("连续摆谱", () => this.open(30, l.problems.length));
+    }
+    if (g.n === 19) {
+      const wrap = byId("board").parentElement!;
+      const enlarged = wrap.classList.contains("magnified");
+      foot(enlarged ? "全盘" : "局部放大", () => {
+        this.zoom(!enlarged);
+        this.render();
+      });
+    }
+    if (!guess) {
+      if (this.step > 0) foot("上一题", () => this.open(l.id, this.step - 1));
+      if (this.step > 0) foot("从头学", () => this.open(l.id, 0));
+      if (
+        stage.kind === "problem" &&
+        this.feedback !== "success" &&
+        this.step + 1 < total
+      )
+        foot("跳过", () => {
+          this.record(false);
+          this.next();
+        });
+    }
+    let shown = g;
+    if (this.preview !== undefined) {
+      shown = restorePosition(g);
+      while (shown.history.length > this.preview) shown.undo();
+    }
+    const feedback = byId("feedback");
+    feedback.dataset.state = this.feedback;
+    feedback.textContent =
+      this.preview !== undefined && stage.kind === "problem"
+        ? describeMove(shown)
+        : this.note;
+    this.draw(shown, this.pinned, animate);
+    if (animate) this.ping();
+    const mark =
+      stage.kind === "problem" &&
+      !stage.problem.choices &&
+      this.feedback === "ready" &&
+      this.hint === 2
+        ? Object.keys(stage.problem.answers)[0]
+        : null;
+    this.highlight(
+      mark && mark !== "pass" ? indexOfPoint(mark, g.n) : this.pinned,
+    );
+    this.annotate(shown);
+  }
+}

@@ -1,0 +1,282 @@
+#guess-move {
+  font-size: 12px;
+  padding: 6px 9px;
+  white-space: nowrap;
+  color: #dfcf9d;
+}
+#learn-eyes {
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+.learning
+  :is(
+    .arena-head,
+    .control-dock,
+    .position-ribbon,
+    .eye-demo-bar,
+    #status,
+    .header-tools [data-dialog]
+  ) {
+  display: none;
+}
+.learning .arena {
+  gap: 16px;
+  padding: 10px 0 24px;
+}
+#teacher {
+  width: min(560px, 100% - 24px);
+  background: linear-gradient(140deg, #1c3831, #142e29);
+  border: 1px solid #b6d4ae30;
+  border-radius: 18px;
+  box-shadow: 0 16px 42px #00171338;
+  overflow: hidden;
+}
+.course-tools,
+#course-actions,
+#course-foot,
+#choices,
+#notation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.course-tools {
+  justify-content: space-between;
+  padding: 8px 12px;
+}
+.course-tools button,
+#course-foot button {
+  border: none;
+  background: none;
+  font-size: 13px;
+  min-height: 34px;
+  padding: 5px 8px;
+  color: #b6cbbd;
+}
+.course-tools button:hover,
+#course-foot button:hover {
+  color: #fff3c6;
+  background: #ffffff08;
+}
+#course-progress,
+#course-step {
+  font: 13px/1.6 system-ui;
+  color: #dfca93;
+  letter-spacing: 1px;
+}
+.course-meter {
+  height: 3px;
+  background: #fff1;
+}
+.course-meter i {
+  display: block;
+  background: #d8be7e;
+  height: 100%;
+}
+.course-body {
+  padding: 22px;
+}
+#course-step {
+  margin: 0 0 7px;
+}
+#course-title {
+  font:
+    normal 25px/1.4 "Songti SC",
+    serif;
+  margin: 0;
+  color: #fff6dc;
+}
+#question {
+  font-size: 16px;
+  line-height: 1.7;
+  margin: 12px 0 16px;
+}
+#feedback:not(:empty) {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  background: #0e241f85;
+  line-height: 1.7;
+  color: #e1d5b1;
+  margin: 12px 0;
+}
+#feedback[data-state="success"] {
+  color: #b4e7c3;
+  border-left: 3px solid #8ebda2;
+}
+#course-actions:not(:empty) {
+  margin-top: 14px;
+}
+#teacher button {
+  font-size: 14px;
+}
+#teacher .gold {
+  background: #e2cb95;
+  color: #16312a;
+}
+#course-foot:not(:empty) {
+  margin-top: 14px;
+  border-top: 1px solid #fff1;
+  padding-top: 8px;
+}
+#course-foot button {
+  font-size: 12px;
+}
+#notation span {
+  font: 14px monospace;
+  color: #eed59e;
+}
+#notation small,
+#course-warning {
+  font-size: 11px;
+  color: #aeccba;
+}
+#course-list {
+  width: min(540px, 100% - 24px);
+}
+#course-list h2 {
+  margin: 0;
+  font-size: 20px;
+}
+#course-search {
+  width: 100%;
+  border: 1px solid #fff2;
+  border-radius: 10px;
+  background: #102621;
+  padding: 12px;
+  margin: 14px 0;
+  color: inherit;
+}
+#lessons h3 {
+  font-size: 13px;
+  letter-spacing: 2px;
+  margin: 21px 0 8px;
+  color: #d9c99b;
+}
+#lessons button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  margin-top: 5px;
+  font-size: 14px;
+}
+#lessons small {
+  color: #adc9b5;
+  white-space: nowrap;
+}
+#lessons .current {
+  background: #dfc78721;
+  border-color: #dfc78780;
+}
+.intersection.suggested:after,
+.intersection.removed:after {
+  content: "";
+  position: absolute;
+  inset: 10%;
+  border: 3px solid #b34421;
+  box-shadow: 0 0 0 2px #fff8d6;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.intersection.removed:after {
+  inset: 42% 8%;
+  border: 0;
+  background: #ba3728;
+  transform: rotate(45deg);
+}
+@media (min-width: 920px) {
+  .learning .arena {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: center;
+    gap: clamp(20px, 3vw, 48px);
+    padding: 26px 18px;
+  }
+  .learning .board-wrap {
+    width: min(100vw - 470px, 100svh - 142px, 900px);
+    position: sticky;
+    top: 16px;
+  }
+  #teacher {
+    width: 370px;
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 919px) {
+  .learning .board-wrap {
+    width: min(calc(100vw - 24px), 540px);
+  }
+  .learning .arena {
+    gap: 10px;
+  }
+  .course-body {
+    padding: 12px 16px;
+  }
+  .course-tools {
+    padding: 3px 8px;
+  }
+  #course-title {
+    font-size: 20px;
+  }
+  #course-step {
+    font-size: 12px;
+    margin-bottom: 3px;
+  }
+  #question {
+    margin: 7px 0;
+    font-size: 15px;
+  }
+  #course-actions:not(:empty) {
+    margin-top: 10px;
+  }
+  #teacher button {
+    font-size: 13px;
+    padding: 7px 10px;
+  }
+}
+@media (max-width: 790px) {
+  nav button {
+    min-width: 0;
+    padding-inline: 12px;
+  }
+  .app-header {
+    gap: 6px;
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 360px) {
+  nav button {
+    padding-inline: 9px;
+  }
+}
+.learning .board-wrap.magnified {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.learning .magnified #board {
+  width: 200%;
+  height: 200%;
+}
+.intersection[data-mark]:before {
+  content: attr(data-mark);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  font: bold clamp(11px, 3.4vw, 19px) system-ui;
+  color: #17231e;
+}
+.intersection[data-ink="light"]:before {
+  color: white;
+}
+.intersection[data-ink="candidate"]:before {
+  background: #ffedb9d9;
+  color: #882b11;
+  inset: 17%;
+  border-radius: 50%;
+}
