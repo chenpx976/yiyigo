@@ -123,6 +123,29 @@ test(
     await click("继续对弈");
     await click("回到原局");
     assert.equal(await saved(), before);
+    await click("学围棋");
+    await lesson(1);
+    await page.selectOption("#course-jump", "1");
+    await page.selectOption("#course-delay", "3");
+    await stone("A2");
+    await page.click("#course-pause");
+    await page.waitForTimeout(3200);
+    assert.equal(await page.inputValue("#course-jump"), "1");
+    await click("下一题");
+    await stone("J8");
+    await page.waitForFunction(() =>
+      document.querySelector("#course-title").textContent.startsWith("02"),
+    );
+    await page.selectOption("#course-jump", "0");
+    await click("7 口");
+    await page.reload();
+    await page.locator(".intersection").first().waitFor();
+    await click("学围棋");
+    assert.equal(await page.inputValue("#course-delay"), "3");
+    assert.equal(await page.inputValue("#course-jump"), "1");
+    await page.selectOption("#course-delay", "0");
+    await stone("A2");
+    assert.equal(await page.isVisible("#course-pause"), false);
     assert.deepEqual(errors, []);
   },
 );

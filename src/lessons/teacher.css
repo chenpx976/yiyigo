@@ -280,3 +280,50 @@
   inset: 17%;
   border-radius: 50%;
 }
+#course-route,
+#course-options,
+#course-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#course-route,
+#course-options {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#course-route {
+  margin-bottom: 6px;
+}
+#course-route p {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+#course-options {
+  font-size: 13px;
+  color: #b6cbbd;
+  margin-top: 10px;
+}
+#teacher select {
+  border-radius: 8px;
+  border: 1px solid #ffffff24;
+  width: auto;
+  max-width: 100%;
+  padding: 6px 8px;
+  min-height: 34px;
+  background: #102621;
+  color: #e0d6b5;
+  font-size: 13px;
+  margin: 0;
+}
+#teacher #course-pause {
+  font-size: 13px;
+  min-height: 34px;
+  padding: 5px 10px;
+  color: #f5d996;
+}
+#course-foot:not(:empty) {
+  margin-top: 6px;
+  padding-top: 3px;
+}

@@ -21,6 +21,8 @@ const pad = (i: number) => String(i).padStart(2, "0");
 const storageKey = "yiyigo-teaching-v1";
 type Progress = {
   current: number;
+  delay?: number;
+  advanceFrom?: string;
   steps: Record<number, number>;
   results: Record<string, "guided" | "solo" | "retry">;
   matches: Record<number, (number | null)[]>;
@@ -74,6 +76,10 @@ function labelOf(key: string) {
 export class Teacher {
   active = false;
   private progress = load();
+  private timer?: number;
+  private jump = byId("course-jump") as HTMLSelectElement;
+  private delay = byId("course-delay") as HTMLSelectElement;
+  private pause = byId("course-pause");
   private stage!: Stage;
   private game = new Go();
   private feedback: Feedback = "ready";
@@ -115,6 +121,88 @@ export class Teacher {
     byId("catalog").onclick = () => this.catalog();
     byId("leave-course").onclick = leave;
     search.oninput = () => this.populate();
+    this.jump.onchange = () =>
+      this.open(this.lesson.id, Number(this.jump.value));
+    this.delay.value = String(this.progress.delay ?? 6);
+    this.delay.onchange = () => {
+      this.progress.delay = Number(this.delay.value);
+      this.save();
+      this.scheduleAdvance();
+    };
+    this.pause.onclick = () => this.stopAdvance();
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.stopAdvance();
+    });
+  }
+  private stopAdvance() {
+    window.clearInterval(this.timer);
+    this.timer = undefined;
+    this.pause.hidden = true;
+  }
+  private scheduleAdvance() {
+    this.stopAdvance();
+    let left = Number(this.delay.value);
+    if (
+      !left ||
+      !this.active ||
+      this.stage.kind !== "problem" ||
+      this.feedback !== "success" ||
+      this.preview !== undefined ||
+      document.hidden ||
+      list.open ||
+      (this.lesson.id === 30 && this.step + 1 === this.count(30))
+    )
+      return;
+    this.pause.hidden = false;
+    const countdown = () => {
+      this.pause.textContent = "暂停 · " + left + " 秒";
+    };
+    countdown();
+    this.timer = window.setInterval(() => {
+      if (document.hidden || list.open) {
+        this.stopAdvance();
+        return;
+      }
+      if (--left > 0) {
+        countdown();
+        return;
+      }
+      this.stopAdvance();
+      this.next();
+    }, 1000);
+  }
+  resume() {
+    if (
+      this.progress.advanceFrom === this.key &&
+      !(this.lesson.id === 30 && this.step + 1 === this.count(30))
+    ) {
+      this.next();
+    } else this.open();
+  }
+  private stepPicker() {
+    const l = this.lesson;
+    this.jump.replaceChildren();
+    for (let i = 0; i < this.count(l.id); i++) {
+      const result = this.progress.results[l.id + "." + i];
+      const state =
+        result === "solo"
+          ? "已完成"
+          : result === "guided"
+            ? "跟做过"
+            : result === "retry"
+              ? "待复习"
+              : "未完成";
+      const title =
+        i < l.problems.length
+          ? "第 " + (i + 1) + " 题"
+          : l.match
+            ? "整局挑战"
+            : i === this.count(l.id) - 1
+              ? "判断胜负"
+              : "摆谱 " + (i - l.problems.length + 1);
+      this.jump.add(new Option(title + " · " + state, String(i)));
+    }
+    this.jump.value = String(this.step);
   }
   private save() {
     try {
@@ -179,7 +267,11 @@ export class Teacher {
         );
         b.dataset.lesson = String(id);
         const tag = document.createElement("small");
-        tag.textContent = status || item.n + " 路";
+        const finished = result.filter(
+          (r) => r === "solo" || r === "guided",
+        ).length;
+        tag.textContent =
+          (status || item.n + " 路") + " · " + finished + "/" + result.length;
         b.append(tag);
       }
     }
@@ -187,12 +279,14 @@ export class Teacher {
       parent.textContent = "没有找到课程，试试「气」或「收官」。";
   }
   private catalog() {
+    this.stopAdvance();
     search.value = "";
     this.populate();
     list.showModal();
     list.querySelector(".current")?.scrollIntoView({ block: "nearest" });
   }
   private cancel() {
+    this.stopAdvance();
     this.worker?.terminate();
     this.worker = undefined;
   }
@@ -225,6 +319,7 @@ export class Teacher {
     this.render();
   }
   open(id = this.progress.current, step = this.progress.steps[id] ?? 0) {
+    delete this.progress.advanceFrom;
     this.progress.current = id;
     const entry = this.lesson;
     if (!Number.isInteger(step) || step < 0 || step >= this.count(id)) step = 0;
@@ -267,6 +362,10 @@ export class Teacher {
   private retry() {
     const stage = this.stage;
     if (stage.kind === "match") return;
+    if (stage.kind === "problem") {
+      delete this.progress.advanceFrom;
+      this.save();
+    }
     this.begin(stage, restorePosition(stage.initial));
   }
   private zoom(enlarge: boolean) {
@@ -406,6 +505,7 @@ export class Teacher {
     }
     this.pinned = -1;
     if (!correct) this.assisted = true;
+    if (correct) this.progress.advanceFrom = this.key;
     this.record(correct);
     this.feedback = correct ? "success" : "retry";
     const line = tokens(correct ? p.reply?.[key] : p.wrong?.[key]);
@@ -431,6 +531,7 @@ export class Teacher {
     }
     if (p.kind === "point") this.pinned = indexOfPoint(key, this.game.n);
     this.render(isPlay && !error);
+    if (correct) this.scheduleAdvance();
   }
   private next() {
     const id = this.lesson.id;
@@ -635,6 +736,9 @@ export class Teacher {
       g = this.game,
       l = this.lesson;
     const guess = stage.kind === "guess";
+    this.jump.hidden = guess;
+    byId("course-options").hidden = stage.kind !== "problem";
+    if (!guess) this.stepPicker();
     const total = this.count(l.id);
     const done = course.filter((c) => this.completed(c.id)).length;
     const act = (label: string, fn: () => void, cls = "") =>
@@ -782,6 +886,7 @@ export class Teacher {
         );
         if (this.trace.length && this.preview === undefined)
           act("逐手看变化", () => {
+            this.stopAdvance();
             this.preview = stage.initial.history.length + 1;
             this.render();
           });

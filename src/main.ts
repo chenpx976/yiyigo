@@ -64,7 +64,7 @@ function exitCourse(){
 }
 get("learn-tab").onclick=()=>{
   if(teacher.active)get("catalog").click();
-  else enterCourse(()=>teacher.open());
+  else enterCourse(()=>teacher.resume());
 };
 get("learn-eyes").onclick=()=>{
   get<HTMLDialogElement>("insight-dialog").close();
