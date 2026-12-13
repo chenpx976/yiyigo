@@ -133,43 +133,138 @@
   color: #aeccba;
 }
 #course-list {
-  width: min(540px, 100% - 24px);
+  width: min(760px, 100% - 20px);
+  padding: clamp(12px, 3vw, 24px);
+  max-height: 92svh;
+}
+#course-list[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#course-list .dialog-head {
+  margin-bottom: 0;
 }
 #course-list h2 {
   margin: 0;
   font-size: 20px;
+}
+#catalog-tabs {
+  display: flex;
+  padding: 3px;
+  gap: 4px;
+  border-radius: 11px;
+  background: #102621;
+  margin-top: 10px;
+}
+#catalog-tabs button {
+  flex: 1;
+  padding: 7px 4px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  color: #b2c6b9;
+}
+#catalog-tabs [aria-pressed="true"] {
+  background: #d8c89b;
+  color: #18332b;
 }
 #course-search {
   width: 100%;
   border: 1px solid #fff2;
   border-radius: 10px;
   background: #102621;
-  padding: 12px;
-  margin: 14px 0;
+  padding: 10px 12px;
+  margin: 10px 0;
   color: inherit;
+  flex-shrink: 0;
+  font-size: 16px;
 }
-#lessons h3 {
-  font-size: 13px;
-  letter-spacing: 2px;
-  margin: 21px 0 8px;
-  color: #d9c99b;
+#lessons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px 4px 12px;
+  min-height: 0;
+}
+@media (min-width: 640px) {
+  #lessons {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+#lessons h3,
+#lessons p {
+  grid-column: 1/-1;
+  font-size: 14px;
+  margin: 12px 0 2px;
+  color: #dfca93;
+}
+#lessons h3:first-child {
+  margin-top: 2px;
 }
 #lessons button {
-  width: 100%;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   text-align: left;
-  margin-top: 5px;
-  font-size: 14px;
+  gap: 6px;
+  padding: 10px;
+  min-height: max-content;
+  justify-content: space-between;
+  font-size: 15px;
+  line-height: 1.4;
+  min-width: 0;
+}
+#lessons strong {
+  font-weight: 500;
 }
 #lessons small {
   color: #adc9b5;
-  white-space: nowrap;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#lessons small span {
+  color: #e6cd91;
+  font: 600 13px system-ui;
+}
+#lessons progress {
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff18;
+}
+#lessons progress::-webkit-progress-bar {
+  background: transparent;
+}
+#lessons progress::-webkit-progress-value {
+  background: #95c4a4;
+}
+#lessons progress::-moz-progress-bar {
+  background: #95c4a4;
 }
 #lessons .current {
   background: #dfc78721;
-  border-color: #dfc78780;
+  border-color: #dfc787aa;
+}
+@media (max-width: 365px) {
+  #lessons button {
+    padding: 8px;
+    font-size: 14px;
+  }
+  #lessons small {
+    font-size: 11px;
+  }
 }
 .intersection.suggested:after,
 .intersection.removed:after {

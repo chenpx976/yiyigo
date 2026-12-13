@@ -5,6 +5,7 @@ import { parseSGF } from "../src/engine";
 import { coord, groups, restorePosition } from "../src/position";
 import {
   course,
+  topics,
   reading,
   readingLine,
   indexOfPoint,
@@ -83,3 +84,10 @@ for (const lesson of [
     }
   });
 }
+
+test("每个专项都跳到有效的课程题目", () => {
+  for (const group of topics)
+    for (const [title, id, num] of group.entries) {
+      assert.ok(course[id - 1].problems[num - 1]?.ask, title);
+    }
+});

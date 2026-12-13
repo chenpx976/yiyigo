@@ -43,6 +43,33 @@ test(
     const before = await saved();
     await click("学围棋");
     await page.screenshot({ path: "artifacts/teaching-desktop.png" });
+    const checkColumns = async (n) => {
+      const cards = page.locator("[data-lesson]");
+      assert.equal(await cards.count(), 30);
+      assert.ok(
+        await cards.evaluateAll((nodes) =>
+          nodes.every(
+            (el) =>
+              el.scrollHeight <= el.clientHeight &&
+              el.scrollWidth <= el.clientWidth &&
+              el.querySelector("progress").offsetHeight >= 3,
+          ),
+        ),
+      );
+      const first = await cards.first().boundingBox();
+      assert.equal((await cards.nth(n - 1).boundingBox()).y, first.y);
+      assert.ok((await cards.nth(n).boundingBox()).y > first.y);
+      assert.ok(
+        await page
+          .locator("#lessons")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      );
+    };
+    assert.equal(await page.inputValue("#course-delay"), "1");
+    await click("课程目录");
+    await checkColumns(3);
+    await page.screenshot({ path: "artifacts/teaching-catalog-desktop.png" });
+    await click("关闭课程目录");
     await stone("D6");
     assert.match(await page.innerText("#feedback"), /E6/);
     await click("再试一次");
@@ -51,7 +78,12 @@ test(
     await page.locator('.suggested[aria-label^="E6 "]').waitFor();
     await stone("E6");
     assert.match(await page.innerText("#feedback"), /提子/);
-    await click("下一题");
+    await page.waitForFunction(
+      () => document.querySelector("#course-jump").value === "1",
+      null,
+      { timeout: 2600 },
+    );
+    await page.selectOption("#course-delay", "0");
     await stone("A2");
     await click("下一题");
     await stone("J8");
@@ -76,6 +108,14 @@ test(
     await stone("K7");
     assert.match(await page.innerText("#feedback"), /四气/);
     await page.setViewportSize({ width: 390, height: 844 });
+    await click("课程目录");
+    await checkColumns(2);
+    await page.locator("#lessons").evaluate((el) => (el.scrollTop = 0));
+    await page.screenshot({ path: "artifacts/teaching-catalog-mobile.png" });
+    await click("专项练习");
+    await page.fill("#course-search", "双打吃");
+    await page.locator("#lessons button").filter({ hasText: "双打吃" }).click();
+    assert.match(await page.innerText("#question"), /双打吃/);
     await lesson(30);
     await stone("F17");
     await click("下一题");
@@ -173,6 +213,7 @@ test(
     );
     await page.locator(".intersection").first().waitFor();
     await page.click("#learn-tab");
+    await page.selectOption("#course-delay", "0");
     const { course } = await server.ssrLoadModule("/src/lessons/course.ts");
     for (const lesson of course) {
       await page.click("#catalog");

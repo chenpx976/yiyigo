@@ -3,6 +3,7 @@ import { coord, groups, restorePosition } from "../position";
 import {
   course,
   chapters,
+  topics,
   reading,
   readingLine,
   describeMove,
@@ -121,9 +122,11 @@ export class Teacher {
     byId("catalog").onclick = () => this.catalog();
     byId("leave-course").onclick = leave;
     search.oninput = () => this.populate();
+    byId("by-stage").onclick = () => this.showTopics(false);
+    byId("by-topic").onclick = () => this.showTopics(true);
     this.jump.onchange = () =>
       this.open(this.lesson.id, Number(this.jump.value));
-    this.delay.value = String(this.progress.delay ?? 6);
+    this.delay.value = String(this.progress.delay ?? 1);
     this.delay.onchange = () => {
       this.progress.delay = Number(this.delay.value);
       this.save();
@@ -212,76 +215,122 @@ export class Teacher {
       byId("course-warning").textContent = "本次进度仅在当前页面保留。";
     }
   }
+  private showTopics(enabled: boolean) {
+    byId("by-stage").setAttribute("aria-pressed", String(!enabled));
+    byId("by-topic").setAttribute("aria-pressed", String(enabled));
+    this.populate();
+  }
   private populate() {
+    const byTopic = byId("by-topic").getAttribute("aria-pressed") === "true";
     const parent = byId("lessons");
     parent.replaceChildren();
     const term = search.value.trim().toLowerCase();
-    for (const part of chapters) {
-      const end = chapters.find((c) => c.start > part.start)?.start ?? 31;
-      const items = course
-        .slice(part.start - 1, end - 1)
-        .filter((l) =>
-          [
-            pad(l.id),
-            l.title,
-            part.title,
-            ...l.problems.flatMap((p) => [
-              p.ask,
-              p.hint,
-              ...Object.values(p.answers),
-            ]),
-          ]
-            .join(" ")
+    parent.scrollTop = 0;
+    if (byTopic) {
+      for (const group of topics) {
+        const matches = group.entries.filter(([name, id]) =>
+          (name + group.title + course[id - 1].title)
             .toLowerCase()
             .includes(term),
         );
-      if (!items.length) continue;
-      const title = document.createElement("h3");
-      title.textContent = part.title;
-      parent.append(title);
-      for (const item of items) {
-        const id = item.id,
-          step = this.progress.steps[id];
-        const result = Array.from(
-          { length: this.count(id) },
-          (_, i) => this.progress.results[id + "." + i],
-        );
-        const retry = result.indexOf("retry");
-        const status = this.completed(id)
-          ? result.includes("guided")
-            ? "跟做过"
-            : "已完成"
-          : retry >= 0
-            ? "待复习"
-            : step != null
-              ? "继续"
-              : "";
-        const b = button(
-          "lessons",
-          pad(id) + "　" + item.title,
-          () => {
-            list.close();
-            this.open(id, retry >= 0 ? retry : this.completed(id) ? 0 : step);
-          },
-          id === this.lesson.id ? "current" : "",
-        );
-        b.dataset.lesson = String(id);
-        const tag = document.createElement("small");
-        const finished = result.filter(
-          (r) => r === "solo" || r === "guided",
-        ).length;
-        tag.textContent =
-          (status || item.n + " 路") + " · " + finished + "/" + result.length;
-        b.append(tag);
+        if (!matches.length) continue;
+        const heading = document.createElement("h3");
+        heading.textContent = group.title;
+        parent.append(heading);
+        for (const [name, id, num] of matches) {
+          const card = button(
+            "lessons",
+            name,
+            () => {
+              list.close();
+              this.open(id, num - 1);
+            },
+            id === this.lesson.id && this.step === num - 1 ? "current" : "",
+          );
+          const info = document.createElement("small");
+          info.textContent = "第 " + pad(id) + " 课 · 第 " + num + " 题";
+          card.append(info);
+        }
       }
+    } else
+      for (const part of chapters) {
+        const end = chapters.find((c) => c.start > part.start)?.start ?? 31;
+        const items = course
+          .slice(part.start - 1, end - 1)
+          .filter((l) =>
+            [
+              pad(l.id),
+              l.title,
+              part.title,
+              ...l.problems.flatMap((p) => [
+                p.ask,
+                p.hint,
+                ...Object.values(p.answers),
+              ]),
+            ]
+              .join(" ")
+              .toLowerCase()
+              .includes(term),
+          );
+        if (!items.length) continue;
+        const title = document.createElement("h3");
+        title.textContent = part.title;
+        parent.append(title);
+        for (const item of items) {
+          const id = item.id,
+            step = this.progress.steps[id];
+          const result = Array.from(
+            { length: this.count(id) },
+            (_, i) => this.progress.results[id + "." + i],
+          );
+          const retry = result.indexOf("retry");
+          const status = this.completed(id)
+            ? result.includes("guided")
+              ? "跟做过"
+              : "已完成"
+            : retry >= 0
+              ? "待复习"
+              : step != null
+                ? "继续"
+                : "";
+          const b = button(
+            "lessons",
+            "",
+            () => {
+              list.close();
+              this.open(id, retry >= 0 ? retry : this.completed(id) ? 0 : step);
+            },
+            id === this.lesson.id ? "current" : "",
+          );
+          b.dataset.lesson = String(id);
+          const tag = document.createElement("small");
+          const finished = result.filter(
+            (r) => r === "solo" || r === "guided",
+          ).length;
+          tag.textContent =
+            (status || item.n + " 路") + " · " + finished + "/" + result.length;
+          const name = document.createElement("strong");
+          name.textContent = item.title;
+          const number = document.createElement("span");
+          number.textContent = pad(id);
+          tag.prepend(number);
+          const meter = document.createElement("progress");
+          meter.max = result.length;
+          meter.value = finished;
+          meter.setAttribute("aria-label", "已完成题数");
+          b.append(tag, name, meter);
+        }
+      }
+    if (!parent.childElementCount) {
+      const empty = document.createElement("p");
+      empty.textContent = "没有找到课程，试试「气」或「收官」。";
+      parent.append(empty);
     }
-    if (!parent.childElementCount)
-      parent.textContent = "没有找到课程，试试「气」或「收官」。";
   }
   private catalog() {
     this.stopAdvance();
     search.value = "";
-    this.populate();
+    this.showTopics(false);
     list.showModal();
     list.querySelector(".current")?.scrollIntoView({ block: "nearest" });
   }

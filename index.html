@@ -20,7 +20,7 @@
       <div id="choices"></div>
       <div id="feedback" aria-live="polite"></div>
       <div id="course-actions"></div>
-      <div id="course-options"><label>自动继续 <select id="course-delay"><option value="0">关闭</option><option value="3">3 秒</option><option value="6" selected>6 秒</option><option value="10">10 秒</option></select></label><button id="course-pause" hidden></button></div>
+      <div id="course-options"><label>自动继续 <select id="course-delay"><option value="0">关闭</option><option value="1" selected>1 秒</option><option value="3">3 秒</option><option value="6">6 秒</option><option value="10">10 秒</option></select></label><button id="course-pause" hidden></button></div>
       <div id="course-foot"></div>
       <small id="course-warning" role="status"></small>
     </div>
@@ -43,7 +43,8 @@
  </section>
 </main>
 <dialog id="course-list" aria-labelledby="course-list-title">
-<div class="dialog-head"><h2 id="course-list-title">选择课程</h2><button data-close aria-label="关闭课程目录">✕</button></div>
+<div class="dialog-head"><h2 id="course-list-title">选择课程</h2><button data-close autofocus aria-label="关闭课程目录">✕</button></div>
+<div id="catalog-tabs" role="group" aria-label="课程分类"><button id="by-stage" aria-pressed="true">分阶段学习</button><button id="by-topic" aria-pressed="false">专项练习</button></div>
 <input id="course-search" type="search" placeholder="搜课名或知识点，如打吃、死活" aria-label="搜索课程">
 <div id="lessons"></div></dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title"><div class="dialog-head"><span class="section-label">YOUR GAME</span><button data-close aria-label="关闭设置">✕</button></div><h2 id="settings-title">设置</h2><p>调整棋局偏好，安装应用或检查版本更新。</p>
