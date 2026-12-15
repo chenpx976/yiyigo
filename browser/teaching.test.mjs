@@ -146,12 +146,28 @@ test(
     await click("给点提示");
     await click("看答案");
     await page.locator('.suggested[aria-label^="E6 "]').waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
     await stone("E6");
     assert.match(await page.innerText("#feedback"), /提子/);
+    await click("暂停演示");
+    await page.locator('[aria-label="E5 空点"][data-figure="×"]').waitFor();
+    await click("下一步");
+    await page.locator('[aria-label="G7 白棋"][data-figure="2"]').waitFor();
+    await page.screenshot({
+      path: "artifacts/teaching-success-mobile.png",
+      fullPage: true,
+    });
+    await click("上一步");
+    await click("继续演示");
+    await page
+      .locator('[aria-label="C7 黑棋"][data-figure="3"]')
+      .waitFor({ timeout: 10000 });
+    assert.equal(await page.inputValue("#course-jump"), "0");
+    assert.equal(await page.isVisible("#course-pause"), false);
     await page.waitForFunction(
       () => document.querySelector("#course-jump").value === "1",
       null,
-      { timeout: 2600 },
+      { timeout: 9500 },
     );
     await page.selectOption("#course-delay", "0");
     await stone("A2");
@@ -278,13 +294,16 @@ test(
     await page.selectOption("#course-jump", "1");
     await page.selectOption("#course-delay", "3");
     await stone("A2");
-    await page.click("#course-pause");
+    await page.locator("#course-pause").click({ timeout: 18000 });
     await page.waitForTimeout(3200);
     assert.equal(await page.inputValue("#course-jump"), "1");
     await click("下一题");
     await stone("J8");
-    await page.waitForFunction(() =>
-      document.querySelector("#course-title").textContent.startsWith("03"),
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#course-title").textContent.startsWith("03"),
+      null,
+      { timeout: 20000 },
     );
     await page.selectOption("#course-jump", "0");
     await click("7 口");
@@ -292,7 +311,9 @@ test(
     await page.locator(".intersection").first().waitFor();
     await click("学围棋");
     assert.equal(await page.inputValue("#course-delay"), "3");
-    assert.equal(await page.inputValue("#course-jump"), "1");
+    assert.equal(await page.inputValue("#course-jump"), "0");
+    assert.match(await page.innerText("#course-step"), /答对/);
+    await click("下一题");
     await page.selectOption("#course-delay", "0");
     await stone("A2");
     assert.equal(await page.isVisible("#course-pause"), false);
@@ -385,7 +406,9 @@ test(
             .click();
       }
       if (lesson.match) {
-        await page.locator("#course-actions .gold").click();
+        await page
+          .getByRole("button", { name: "开始整局挑战", exact: true })
+          .click();
         assert.equal(
           await page.locator(".intersection").count(),
           lesson.n ** 2,

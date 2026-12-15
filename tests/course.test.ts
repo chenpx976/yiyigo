@@ -1,3 +1,4 @@
+import { successFrames } from "../src/lessons/success";
 import { mistakeFrames } from "../src/lessons/mistakes";
 import { guides, demoPosition } from "../src/lessons/guides";
 import test from "node:test";
@@ -192,4 +193,73 @@ test("wrong moves illustrate escape, capture, direction, ko and record compariso
   const ko = review(35, 1, "C3");
   assert.equal(ko.length, 1);
   assert.match(ko[0].text, /回提/);
+});
+
+test("every solution demonstrates the reply and follow-up in legal order", () => {
+  for (const lesson of course)
+    for (const [j, p] of lesson.problems.entries())
+      for (const key of Object.keys(p.answers)) {
+        const game = position(lesson.n, p);
+        if (!p.choices && p.kind !== "point") playKey(game, key);
+        const original = JSON.stringify(game);
+        const frames = successFrames(game, p, key, lesson.id, j);
+        const label = lesson.title + " " + key;
+        assert.equal(JSON.stringify(game), original, label);
+        if (!p.choices && !p.kind && key !== "pass")
+          assert.ok(frames.length >= 3, label);
+        const replay = restorePosition(game);
+        const line = tokens(p.reply?.[key]);
+        for (const [n, frame] of frames.entries()) {
+          if (n) {
+            const move = frame.game.history.at(-1)!.move;
+            if (n <= line.length)
+              assert.equal(
+                move === null ? "pass" : coord(move, lesson.n),
+                line[n - 1],
+                label,
+              );
+            assert.equal(replay.play(move), null, label);
+          }
+          assert.deepEqual(frame.game.board, replay.board, label);
+          assert.equal(frame.game.turn, replay.turn, label);
+          assert.equal(frame.game.history.length, replay.history.length, label);
+          assert.ok(frame.text, label);
+          const seen = new Set<number>();
+          for (const marks of Object.values(frame.marks))
+            for (const mark of tokens(marks)) {
+              const point = indexOfPoint(mark.split(":")[0], lesson.n);
+              assert.ok(!seen.has(point), label + mark);
+              seen.add(point);
+            }
+        }
+      }
+});
+test("solution excerpts match the original game including the follow-up", () => {
+  for (const [id, file, steps] of [
+    [12, "mini-871010", [2]],
+    [29, "mini-871010", [2, 3]],
+    [27, "mini-871010", [0, 1, 2]],
+    [18, "pro13-4", [1, 2]],
+    [23, "alpha-lee-1", [1]],
+    [30, "alpha-lee-1", [0]],
+    [38, "mini-871031", Array.from({ length: 20 }, (_, i) => i)],
+  ] as const) {
+    const record = parseSGF(
+      readFileSync("public/games/" + file + ".sgf", "utf8"),
+    );
+    const lesson = course[id - 1];
+    for (const step of steps) {
+      const p = lesson.problems[step],
+        game = position(lesson.n, p);
+      const key = coord(record.moves[game.history.length].i!, lesson.n);
+      assert.ok(Object.hasOwn(p.answers, key), file + key);
+      playKey(game, key);
+      const last = successFrames(game, p, key, id, step).at(-1)!.game;
+      assert.deepEqual(
+        last.history.map((h) => h.move),
+        record.moves.slice(0, last.history.length).map((m) => m.i),
+        file,
+      );
+    }
+  }
 });

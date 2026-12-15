@@ -16,7 +16,7 @@ const stones = (game: Go, points: Iterable<number>, symbol: string) =>
     .join(" ");
 const color = (n: number) => (n === 1 ? "黑" : "白");
 
-function explainChoice(
+export function explainChoice(
   game: Go,
   id: number,
   step: number,

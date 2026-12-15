@@ -557,15 +557,15 @@
   border-left: 3px solid #e9ad75;
   color: #ffebce;
 }
-.reviewing-error #question {
+.reviewing-answer #question {
   margin: 2px 0;
   font-size: 14px;
 }
-.reviewing-error #feedback:not(:empty) {
+.reviewing-answer #feedback:not(:empty) {
   margin: 6px 0;
   padding: 8px 10px;
 }
-.reviewing-error #course-actions button {
+.reviewing-answer #course-actions button {
   white-space: nowrap;
   padding-inline: 6px;
 }
