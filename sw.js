@@ -1,6 +1,6 @@
 /* Generated at build time. No CDN or external requests are cached. */
-const VERSION = "c94d31a88591bb81";
-const FILES = ["assets/CanvasPool-CKS4Uce1.js","assets/CanvasRenderer-BynrBqYI.js","assets/CanvasRenderer-Z0t2aJqe.js","assets/RenderTargetSystem-Bh6OvD12.js","assets/WebGLRenderer-CIOW0Zdz.js","assets/WebGLRenderer-Dq-WVgUH.js","assets/WebGPURenderer-CWMKvJtO.js","assets/WebGPURenderer-vGJASFem.js","assets/bot.worker-BDMbdyxD.js","assets/browserAll-D5PjyL29.js","assets/canvasUtils-CQKG2nea.js","assets/getTexelRangeRects-CEXaGoQH.js","assets/getTextureBatchBindGroup-DpA_MlHY.js","assets/index-CSWsPL8t.js","assets/index-x-NLbgEI.css","assets/init-DVKz1VSS.js","assets/init-xQkMRtoW.js","assets/webworkerAll-CKNPRZxN.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","index.html","manifest.webmanifest"];
+const VERSION = "7b58283b72dd668b";
+const FILES = ["assets/CanvasPool-CKS4Uce1.js","assets/CanvasRenderer-BynrBqYI.js","assets/CanvasRenderer-Z0t2aJqe.js","assets/RenderTargetSystem-Bh6OvD12.js","assets/WebGLRenderer-CIOW0Zdz.js","assets/WebGLRenderer-Dq-WVgUH.js","assets/WebGPURenderer-CWMKvJtO.js","assets/WebGPURenderer-vGJASFem.js","assets/bot.worker-HBEghpwa.js","assets/browserAll-D5PjyL29.js","assets/canvasUtils-CQKG2nea.js","assets/getTexelRangeRects-CEXaGoQH.js","assets/getTextureBatchBindGroup-DpA_MlHY.js","assets/index-BXS2s6FY.js","assets/index-LRKDWQZZ.css","assets/init-DVKz1VSS.js","assets/init-xQkMRtoW.js","assets/webworkerAll-CKNPRZxN.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","index.html","manifest.webmanifest"];
 const PREFIX = `yiyigo:${self.registration.scope}:`;
 const SHELL = PREFIX + VERSION;
 const GAMES = PREFIX + 'games';
@@ -27,12 +27,24 @@ self.addEventListener('fetch', event => {
   const relative=url.pathname.slice(scope.pathname.length);
   if(request.mode==='navigate'&&(relative===''||relative==='index.html')){
     event.respondWith(caches.open(SHELL).then(cache=>cache.match(absolute('index.html'))).then(cached=>cached||fetch(request)));
+  }else if(/^(ai\/g170-b(6|10)-v1\.onnx|assets\/ort-wasm-[^/]+\.(wasm|mjs))$/.test(relative)){
+    event.respondWith((async()=>{
+      let cache;
+      try {
+        cache=await caches.open(SHELL);
+        const cached=await cache.match(request,{ignoreVary:true});
+        if(cached)return cached;
+      } catch { /* Continue without offline storage. */ }
+      const response=await fetch(request);
+      if(response.ok)try{await cache?.put(request,response.clone());}catch{/* Quota exceeded. */}
+      return response;
+    })());
   }else if(assets.has(url.href)||relative.startsWith('assets/')){
     event.respondWith((async()=>{
       try{
-        const current=await (await caches.open(SHELL)).match(request);if(current)return current;
+        const current=await (await caches.open(SHELL)).match(request,{ignoreVary:true});if(current)return current;
         for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==SHELL&&key!==GAMES){
-          const previous=await (await caches.open(key)).match(request);if(previous)return previous;
+          const previous=await (await caches.open(key)).match(request,{ignoreVary:true});if(previous)return previous;
         }
       }catch{/* Cache storage failure must not block an online resource. */}
       return fetch(request);
