@@ -1,0 +1,188 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { createServer, preview } from "vite";
+import { readdirSync } from "node:fs";
+
+async function setup(t, dev = false) {
+  const server = dev
+    ? await createServer({
+        base: "/yi/",
+        server: { port: 0, host: "127.0.0.1" },
+      })
+    : await preview({ base: "/yi/", preview: { port: 0, host: "127.0.0.1" } });
+  if (dev) await server.listen();
+  t.after(() => server.close());
+  const browser = await chromium.launch({
+    args: ["--enable-unsafe-swiftshader"],
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  const errors = [];
+  page.setDefaultTimeout(8500);
+  page.on("console", (m) => {
+    if (m.text().includes("KataGo")) console.log(m.text().slice(0, 350));
+  });
+  page.on("pageerror", (e) => errors.push(String(e)));
+  t.after(() => assert.deepEqual(errors, []));
+  await page.goto(
+    "http://127.0.0.1:" + server.httpServer.address().port + "/yi/",
+  );
+  await page.waitForSelector("#board[data-renderer]");
+  return page;
+}
+
+test(
+  "bundled KataGo runs both networks on all board sizes",
+  { timeout: 60000 },
+  async (t) => {
+    const p = await setup(t);
+    const results = await p.evaluate(
+      async (file) => {
+        const worker = new Worker("./assets/" + file, { type: "module" });
+        const out = [];
+        for (const n of [9, 13, 19])
+          for (const level of ["b6", "b10"]) {
+            const position = {
+              board: Array(n * n).fill(0),
+              turn: 1,
+              n,
+              history: [],
+              passes: 0,
+              ended: false,
+              captures: [0, 0, 0],
+            };
+            const result = await new Promise((resolve, reject) => {
+              worker.onmessage = (e) => resolve(e.data);
+              worker.onerror = (e) => reject(Error(e.message));
+              worker.postMessage({
+                position,
+                id: 1,
+                level,
+                base: location.href,
+              });
+            });
+            out.push({ n, level, ...result });
+          }
+        worker.terminate();
+        return out;
+      },
+      readdirSync("dist/assets").find((x) => x.startsWith("bot.worker")),
+    );
+    for (const r of results) {
+      assert.equal(r.engine, r.level, JSON.stringify(r));
+      assert.ok(Number.isInteger(r.move) && r.move >= 0 && r.move < r.n * r.n);
+      assert.ok(
+        r.win > 0 && r.win < 1 && Math.abs(r.lead) < 30,
+        JSON.stringify(r),
+      );
+    }
+  },
+);
+
+test(
+  "coach hints, variations, offline inference and review preserve the original",
+  { timeout: 90000 },
+  async (t) => {
+    const p = await setup(t);
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    await p.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    const play = (i) => p.locator(".intersection").nth(i).click();
+    const save = () => p.evaluate(() => localStorage.getItem("yiyigo-v1"));
+    for (const i of [40, 39, 0, 31, 8, 41]) await play(i);
+    const saved = await save();
+    await p.click("#ask-coach");
+    await p.click("#coach-hint");
+    await p.getByText("圈出棋块", { exact: true }).click();
+    assert.match(await p.innerText("#coach-note"), /E4/);
+    await p.screenshot({ path: "artifacts/coach-hint.png", fullPage: true });
+    await p.getByText("看推荐点", { exact: true }).click();
+    await p.waitForSelector("#coach-engine:text('KataGo b10')");
+    await p.getByText("试下这手", { exact: true }).click();
+    await p.waitForSelector('#board[data-stone-count="7"]');
+    await p.getByText("看对方应手", { exact: true }).click();
+    await p.locator("#coach").getByText("回到原局", { exact: true }).click();
+    assert.equal(await save(), saved);
+    await p.waitForSelector('#board[data-stone-count="6"]');
+    await p.context().setOffline(true);
+    await p.reload();
+    await p.waitForSelector('#board[data-stone-count="6"]');
+    await p.click("#ask-coach");
+    await p.getByText("推荐下一手", { exact: true }).click();
+    await p.waitForSelector("#coach-engine:text('KataGo b10')");
+    await p.click("#coach-point");
+    await play(49);
+    assert.equal(await save(), saved);
+    assert.match(await p.innerText("#coach-note"), /3 口气/);
+    await p.fill("#coach-query", "E4 能下吗");
+    await p.press("#coach-query", "Enter");
+    assert.match(await p.innerText("#coach-note"), /3 口气/);
+    await p.getByText("试下这手", { exact: true }).click();
+    await p.locator("#coach").getByText("回到原局", { exact: true }).click();
+    assert.equal(await save(), saved);
+    await play(60);
+    await play(49);
+    await p.click("#pass");
+    await p.click("#pass");
+    await p.getByText(/第 7 手 · 下一手被提/).click();
+    await p.getByText("对比小弈下法", { exact: true }).click();
+    await p.waitForSelector("#coach-engine:text('KataGo b10')");
+    await p.setViewportSize({ width: 1366, height: 900 });
+    await p.screenshot({ path: "artifacts/coach-review.png", fullPage: true });
+    await p.locator("#coach").getByText("回到原局", { exact: true }).click();
+    await p.getByText(/第 7 手 · 下一手被提/).click();
+    await p.locator("#coach").getByText("专项练习", { exact: true }).click();
+    await p.click("#leave-course");
+    await p.waitForSelector('#board[data-stone-count="7"]');
+  },
+);
+
+test(
+  "missing models fall back to legal local play",
+  { timeout: 30000 },
+  async (t) => {
+    const p = await setup(t);
+    await p.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await p.context().setOffline(true);
+    await p.click('.header-tools [data-dialog="settings-dialog"]');
+    await p.selectOption("#opponent", "bot");
+    await p.keyboard.press("Escape");
+    await p.locator(".intersection").nth(40).click();
+    await p.waitForSelector('#board[data-stone-count="2"]');
+    assert.match(await p.innerText("#coach-engine"), /降级.*本地规则/);
+    await p.click("#undo");
+    await p.waitForSelector('#board[data-stone-count="0"]');
+  },
+);
+
+test(
+  "dev server uses the selected network in a real game",
+  { timeout: 30000 },
+  async (t) => {
+    const p = await setup(t, true);
+    await p.click('.header-tools [data-dialog="settings-dialog"]');
+    await p.selectOption("#coach-level", "b6");
+    await p.selectOption("#opponent", "bot");
+    await p.keyboard.press("Escape");
+    await p.locator(".intersection").nth(40).click();
+    await p.waitForSelector('#board[data-stone-count="2"]');
+    assert.equal(await p.innerText("#coach-engine"), "KataGo b6");
+    assert.match(
+      await p.innerText("#coach-note"),
+      /第 1 手.*黑E5.*\n第 2 手.*白/,
+    );
+    await p.click("#coach-close");
+    await p.click("#review-tab");
+    await p.waitForSelector("#next:enabled");
+    await p.click("#next");
+    await p.click("#ask-coach");
+    await p.click("#coach-hint");
+    await p.getByText("看推荐点", { exact: true }).click();
+    await p.waitForSelector("#coach-engine:text('KataGo b6')");
+    await p.click("#play-tab");
+    await p.waitForSelector('#board[data-stone-count="2"]');
+  },
+);

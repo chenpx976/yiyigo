@@ -1,7 +1,8 @@
-import { buildPwa } from "./scripts/pwa-build";
+import { buildPwa } from "./scripts/pwa-build.ts";
 import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
+  optimizeDeps: { include: ["onnxruntime-web/wasm"] },
   define: {
     "import.meta.env.VITE_APP_BUILD": JSON.stringify(new Date().toISOString()),
   },

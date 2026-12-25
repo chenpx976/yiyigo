@@ -1,3 +1,5 @@
+import { CoachPanel, engineLabel } from "./coach-panel";
+import type { Advice } from "./kata";
 import { BoardMarks } from "./lessons/marks";
 import { Teacher } from "./lessons/teacher";
 import { eyeLessons, eyeLessonPosition, eyeReplyPosition } from "./eye-lessons";
@@ -55,7 +57,43 @@ const teacher = new Teacher((g,pin,animate,quiet)=>{
   marks.sync(g);
   board.render(g,pin,animate,!quiet,quiet);
 }, exitCourse, ping);
+const level = get<HTMLSelectElement>("coach-level");
+try {
+  const saved=localStorage.getItem("yiyigo-level");
+  if(saved&&["local","b6","b10"].includes(saved))level.value=saved;
+} catch { /* Use default. */ }
+let idleWorker:Worker|null=null;
+let botTimer:ReturnType<typeof setTimeout>|undefined;
+function takeWorker(){
+  const w=idleWorker??new Worker(new URL("./bot.worker.ts", import.meta.url), {type:"module"});
+  idleWorker=null;
+  return w;
+}
+function releaseWorker(w:Worker){
+  w.onmessage=w.onerror=null;
+  idleWorker?.terminate();
+  idleWorker=w;
+}
+const coach=new CoachPanel({
+  show:(g,i)=>{
+    board.render(g,i,true,!review);
+    if(i>=0&&g===game)inspect(i);
+    else get("position-label").textContent=g===game?"触碰棋盘，感受局部":"试下演示 · 原局保留";
+  },
+  pause:()=>{flushSeek();stop()},
+  practice:(id,step)=>enterCourse(()=>teacher.open(id,step)),
+  worker:takeWorker, release:releaseWorker,
+  komi:()=>{
+    const km=Number(kifu?.root.KM?.[0]);
+    return review&&Number.isFinite(km)?km:7.5;
+  }
+});
+level.onchange=()=>{
+  try{localStorage.setItem("yiyigo-level",level.value)}catch{/* Session only. */}
+  if(!teacher.active){update();scheduleBot();}
+};
 function enterCourse(start:()=>void){
+  coach.close();
   if(lessonReturn)closeLesson();
   cancelBot();stop();recordLoader.cancel();
   start();
@@ -86,6 +124,7 @@ get<HTMLInputElement>("eye-hints").onchange = event => board.setEyes((event.targ
 get<HTMLInputElement>("tactical-hints").onchange = event => board.setHints((event.target as HTMLInputElement).checked);
 get<HTMLInputElement>("fps-toggle").onchange = event => board.setMonitor((event.target as HTMLInputElement).checked);
 function cancelBot() {
+  clearTimeout(botTimer);
   requestId++;
   worker?.terminate();
   worker = null;
@@ -163,7 +202,8 @@ function inspect(i: number) {
             ? "叉号标记的是合法落子后会被提走的棋子。"
             : "这是单手变化的准确气数；后续征子、死活尚未搜索。");
 }
-function update(animate = false) {
+function update(animate = false,engine?:string) {
+  coach.sync(game,selected,!review&&opponent.value==="bot",!!lessonReturn||(review&&!kifu),engine);
   marks.sync(game);
   board.render(game, selected, animate, !review);
   get("eye-lesson-note").hidden=lessonStep>=0;
@@ -183,7 +223,7 @@ function update(animate = false) {
       : "白棋落子";
   get("turn-stone").className = `stone ${game.turn === 1 ? "black" : "white"}`;
   get("move").textContent =
-    `第 ${game.history.length + 1} 手 · ${lessonReturn ? "做活教学示例" : review ? "真实棋谱回放" : opponent.value === "bot" ? "局部策略陪练" : "同屏双人对弈"}`;
+    `第 ${game.history.length + 1} 手 · ${lessonReturn ? "做活教学示例" : review ? "真实棋谱回放" : opponent.value === "bot" ? "小弈陪练" : "同屏双人对弈"}`;
   get("cap-b").textContent = String(game.captures[1]);
   get("cap-w").textContent = String(game.captures[2]);
   get("board-label").textContent =
@@ -220,6 +260,7 @@ function update(animate = false) {
   }
 }
 function activate(i: number) {
+  if(coach.trial||coach.pick(i))return;
   if(marks.click(i))return;
   if(teacher.active){teacher.activate(i);return}
   if (game.board[i]) {
@@ -234,7 +275,7 @@ function activate(i: number) {
   if (worker || (opponent.value === "bot" && game.turn === 2)) return;
   move(i);
 }
-function move(i: number | null) {
+function move(i: number | null,engine?:string) {
   const before = game.captures[game.turn],
     color = game.turn,
     error = game.play(i);
@@ -244,10 +285,11 @@ function move(i: number | null) {
   }
   selected = -1;
   if(i!==null)ping();
-  update(true);
+  update(true,engine);
   persist();
   const captured = game.captures[color] - before;
   if (game.ended) {
+    if(!document.body.classList.contains("focus-mode"))coach.open();
     const score = game.score();
     msg(
       `双方停着。面积粗计：黑 ${score[1]}，白 ${score[2]}（贴 7.5）。未判死活；有争议可悔棋继续下。`,
@@ -266,6 +308,7 @@ function move(i: number | null) {
           ? "已停一手。双方连续停着后结束。"
           : "棋子已落下；细丝表示潜在联系，盘面明暗表示影响。",
   );
+  if(engine?.includes("降级"))msg(engine+"。"+statusText);
   scheduleBot();
 }
 function scheduleBot() {
@@ -282,28 +325,33 @@ function scheduleBot() {
     msg(message);
   }
   try {
-    worker = new Worker(new URL("./bot.worker.ts", import.meta.url), {
-      type: "module",
-    });
+    worker = takeWorker();
+    botTimer=setTimeout(()=>failBot("陪练响应超时，已切换双人，可继续落子。"),30000);
   } catch {
     failBot("浏览器未能启动陪练，已切换双人。");
     return;
   }
   msg("小弈正在考虑救急、提子与局部连接……");
   worker.onmessage = (
-    event: MessageEvent<{ id: number; move: number | null; error?: string }>,
+    event: MessageEvent<Advice & { id: number; error?: string }>,
   ) => {
     if (id !== requestId || event.data.id !== id || review) return;
     if (event.data.error) {
       failBot("陪练计算失败，已切换双人，可继续落子。");
       return;
     }
+    if(event.data.move!==null&&analyzeMove(game,event.data.move).error){
+      failBot("陪练返回无效落点，已切换双人。");
+      return;
+    }
+    releaseWorker(worker!);
+    worker=null;
     cancelBot();
-    move(event.data.move);
+    move(event.data.move,engineLabel(event.data.engine,level.value));
   };
   worker.onerror = () => failBot("浏览器未能启动陪练，已切换双人。");
   worker.postMessage({
-    id,
+    id,level:level.value,base:new URL(import.meta.env.BASE_URL,document.baseURI).href,
     position: {
       n: game.n,
       board: game.board,
@@ -392,6 +440,7 @@ opponent.onchange = () => {
   if (review) return;
   persist();
   update();
+  if(opponent.value==="bot"&&!document.body.classList.contains("focus-mode"))coach.open();
   scheduleBot();
 };
 get("undo").onclick = () => {
@@ -522,7 +571,7 @@ get("auto").onclick = () => {
   }, 900);
 };
 document.addEventListener('keydown', event => {
-  if (teacher.active || !review || lessonReturn || !kifu || event.defaultPrevented || event.isComposing ||
+  if (coach.trial || teacher.active || !review || lessonReturn || !kifu || event.defaultPrevented || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector('dialog[open]')) return;
   const target = event.target;
   if (target instanceof Element) {
@@ -606,6 +655,7 @@ if (import.meta.hot)
     recordLoader.cancel();
     stop();
     teacher.close();
+    coach.close();idleWorker?.terminate();
     board.destroy();
     stoneSound.destroy();
   });

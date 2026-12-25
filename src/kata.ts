@@ -1,0 +1,238 @@
+import { Go } from "./engine";
+import type { Cell, Color } from "./engine";
+import { groups, restorePosition } from "./position";
+
+export type Level = "local" | "b6" | "b10";
+export interface Advice {
+  move: number | null;
+  reply?: number | null;
+  engine: Level;
+  win?: number;
+  lead?: number;
+  difference?: number;
+}
+
+// Local ladder features only. Each defence can extend or capture an adjacent
+// attacker. Unknown lines (ko, depth or node budget) never prove a capture.
+function ladders(cells: Cell[], n: number) {
+  const g = new Go(n);
+  g.board = cells.slice();
+  const trapped: number[] = [],
+    attacks: { point: number; color: Color }[] = [];
+  let budget = 128;
+  function forced(
+    anchor: number,
+    defender: Color,
+    defend: boolean,
+    depth: number,
+  ): boolean {
+    if (!g.board[anchor]) return true;
+    if (--budget < 0 || depth > 2 * n + 4) return false;
+    const group = g.group(anchor);
+    if (group.liberties.size > 2 || (defend && group.liberties.size !== 1))
+      return false;
+    const moves = group.liberties;
+    const attacker = defender === 1 ? 2 : 1;
+    if (defend)
+      for (const i of group.stones)
+        for (const q of g.neighbors(i)) {
+          if (g.board[q] !== attacker) continue;
+          const other = g.group(q);
+          if (other.liberties.size === 1) moves.add([...other.liberties][0]);
+        }
+    for (const p of moves) {
+      const err = g.play(p, defend ? defender : attacker);
+      if (err?.includes("打劫")) return false;
+      if (err) continue;
+      const caught = forced(anchor, defender, !defend, depth + 1);
+      g.undo();
+      if (caught !== defend) return caught;
+    }
+    return defend;
+  }
+  for (const c of groups(g)) {
+    if (budget <= 0) break;
+    if (c.liberties.size > 2) continue;
+    let caught = false;
+    if (c.liberties.size === 1) caught = forced(c.anchor, c.color, true, 0);
+    else
+      for (const p of c.liberties) {
+        if (g.play(p, c.color === 1 ? 2 : 1)) continue;
+        if (forced(c.anchor, c.color, true, 1)) {
+          attacks.push({ point: p, color: c.color });
+          caught = true;
+        }
+        g.undo();
+      }
+    if (caught) trapped.push(...c.stones);
+  }
+  return { trapped, attacks };
+}
+
+// g170 input version 7, area rules. Mark single-colour regions without resolving dead stones.
+export function features(g: Go, komi: number) {
+  const area = g.board.length;
+  const board = new Float32Array(22 * area);
+  const rules = new Float32Array(19);
+  const mark = (plane: number, i: number) => (board[plane * area + i] = 1);
+  board.fill(1, 0, area);
+  for (const chain of groups(g)) {
+    for (const i of chain.stones) {
+      mark(chain.color === g.turn ? 1 : 2, i);
+      mark(chain.color === g.turn ? 18 : 19, i);
+      if (chain.liberties.size <= 3) mark(2 + chain.liberties.size, i);
+    }
+    if (chain.color !== g.turn && chain.liberties.size === 1) {
+      const i = [...chain.liberties][0];
+      if (restorePosition(g).play(i)?.startsWith("打劫")) mark(6, i);
+    }
+  }
+  const seen = new Set<number>();
+  g.board.forEach((cell, i) => {
+    if (cell || seen.has(i)) return;
+    const region = new Set([i]);
+    let colors = 0;
+    for (const p of region) {
+      seen.add(p);
+      for (const q of g.neighbors(p)) {
+        if (g.board[q]) colors |= g.board[q];
+        else region.add(q);
+      }
+    }
+    if (colors === 1 || colors === 2)
+      for (const p of region) mark(colors === g.turn ? 18 : 19, p);
+  });
+  for (let k = 0; k < 5; k++) {
+    const h = g.history.at(-1 - k);
+    if (!h || h.color !== (k % 2 ? g.turn : 3 - g.turn)) break;
+    if (h.move === null) rules[k] = 1;
+    else mark(9 + k, h.move);
+  }
+  let previous = g.board;
+  let chase = ladders(previous, g.n);
+  for (const a of chase.attacks) if (a.color !== g.turn) mark(17, a.point);
+  for (let k = 0; k < 3; k++) {
+    const cells = k === 0 ? g.board : (g.history.at(-k)?.board ?? previous);
+    if (cells !== previous) chase = ladders(cells, g.n);
+    for (const p of chase.trapped) mark(14 + k, p);
+    previous = cells;
+  }
+  const self = g.turn === 1 ? -komi : komi;
+  rules[5] = self / 20;
+  rules[6] = 1;
+  rules[7] = 0.5;
+  rules[14] = Number(g.passes > 0);
+  const delta = (((self - (area % 2)) % 2) + 2) % 2;
+  rules[18] = delta < 0.5 ? delta : delta < 1.5 ? 1 - delta : delta - 2;
+  return { board, rules };
+}
+
+interface Estimate {
+  policy: Float32Array;
+  win: number;
+  lead: number;
+}
+interface Edge {
+  point: number | null;
+  prior: number;
+  visits: number;
+  total: number;
+  children?: Edge[];
+  lead?: number;
+}
+
+function expand(g: Go, logits: Float32Array): Edge[] {
+  const order = Array.from(logits.keys())
+    .filter((i) => !g.board[i])
+    .sort((a, b) => logits[b] - logits[a]);
+  const edges: Edge[] = [];
+  let sum = 0;
+  for (const i of order) {
+    const point = i === g.board.length ? null : i;
+    if (restorePosition(g).play(point)) continue;
+    const prior = Math.exp(logits[i] - logits[order[0]]);
+    edges.push({ point, prior, visits: 0, total: 0 });
+    sum += prior;
+    if (edges.length === 12) break;
+  }
+  for (const edge of edges) edge.prior /= sum;
+  return edges;
+}
+
+function best(edges: Edge[]) {
+  return edges.reduce((a, b) => (b.visits > a.visits ? b : a));
+}
+
+// Bounded PUCT. Each edge stores results from the moving player's perspective.
+export async function search(
+  game: Go,
+  evaluate: (g: Go) => Promise<Estimate>,
+  engine: "b6" | "b10",
+  komi: number,
+  played?: number | null,
+): Promise<Advice> {
+  const root = await evaluate(game);
+  const edges = expand(game, root.policy);
+  const deadline = performance.now() + (engine === "b6" ? 240 : 850);
+  for (let visit = 0; visit < (engine === "b6" ? 4 : 24); visit++) {
+    const g = restorePosition(game);
+    const path: Edge[] = [];
+    let options = edges;
+    let value: number;
+    for (;;) {
+      const factor =
+        1.45 * Math.sqrt(1 + options.reduce((s, e) => s + e.visits, 0));
+      const score = (e: Edge) =>
+        (e.visits ? e.total / e.visits : 0.5) +
+        (factor * e.prior) / (1 + e.visits);
+      const edge = options.reduce((a, b) => (score(a) >= score(b) ? a : b));
+      if (g.play(edge.point)) throw Error("非法搜索分支");
+      path.push(edge);
+      if (g.ended) {
+        const totals = g.score(komi);
+        value =
+          totals[g.turn] === totals[3 - g.turn]
+            ? 0.5
+            : Number(totals[g.turn] > totals[3 - g.turn]);
+        break;
+      }
+      if (!edge.children) {
+        const next = await evaluate(g);
+        edge.lead = -next.lead;
+        edge.children = expand(g, next.policy);
+        value = next.win;
+        break;
+      }
+      options = edge.children;
+    }
+    for (const edge of path.reverse()) {
+      value = 1 - value;
+      edge.visits++;
+      edge.total += value;
+    }
+    if (performance.now() >= deadline) break;
+  }
+  const choice = best(edges);
+  let difference: number | undefined;
+  if (
+    played !== undefined &&
+    played !== choice.point &&
+    choice.lead !== undefined
+  ) {
+    const actual = restorePosition(game);
+    if (!actual.play(played) && !actual.ended) {
+      const actualLead =
+        edges.find((e) => e.point === played)?.lead ??
+        -(await evaluate(actual)).lead;
+      difference = choice.lead - actualLead;
+    }
+  }
+  return {
+    engine,
+    difference,
+    move: choice.point,
+    reply: choice.children && best(choice.children).point,
+    win: root.win,
+    lead: root.lead,
+  };
+}

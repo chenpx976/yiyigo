@@ -1,3 +1,13 @@
+# 小弈 · 本机分析与试下（2026-12-25）
+
+[手机端数气](artifacts/coach-hint.png)和[桌面端复盘](artifacts/coach-review.png)取自 Chromium 实测。九路棋中黑 E5 仅剩 E4 一气。第 7 手黑下 G3，白下 E4 提掉黑子。对比试下黑 E4 后，黑棋增至三气。试下、退一步、回到原局、跳转专项练习均不改写原自由对局。
+
+- `npm run check` 通过类型检查、286 项测试和生产构建。
+- `YIYIGO_BROWSER_PREVIEW=1 node --test --test-concurrency=1 browser/coach.test.mjs browser/acceptance.test.mjs browser/replies-pwa.test.mjs` 通过 15 项。验证两种模型在 9、13、19 路实际推理，开发版 b6 陪练与名局分析、生产版子路径、已缓存 b10 离线刷新、无缓存降级、取消旧应手、存档与 PWA 更新。断网降级用例预期记录两次模型读取失败。
+- 实施期间另跑 `YIYIGO_BROWSER_PREVIEW=1 npm run test:browser` 通过 13 项，包含课程通关及快速回放。与上面的验收用例有重叠。
+
+未在真实手机上测功耗、长局性能或中文朗读，未与原生 KataGo 逐点对齐。简化的区域和征子特征、有限搜索及未判死活的终局粗计会影响评估。
+
 # 答对后的棋盘演示（2026-12-15）
 
 [手机端应手示例](artifacts/teaching-success-mobile.png)展示第 02 课提子后白转到右上，接下来黑可以占左上。Chromium 以 390 × 844 视口测试暂停、逐手前进、回退和继续。确认第三步出现时仍在原题，读完后才进入默认 1 秒跳题倒计时。覆盖刷新续看、手动跳题和关闭自动继续。尚未做真机试课。

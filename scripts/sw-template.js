@@ -27,12 +27,24 @@ self.addEventListener('fetch', event => {
   const relative=url.pathname.slice(scope.pathname.length);
   if(request.mode==='navigate'&&(relative===''||relative==='index.html')){
     event.respondWith(caches.open(SHELL).then(cache=>cache.match(absolute('index.html'))).then(cached=>cached||fetch(request)));
+  }else if(/^(ai\/g170-b(6|10)-v1\.onnx|assets\/ort-wasm-[^/]+\.(wasm|mjs))$/.test(relative)){
+    event.respondWith((async()=>{
+      let cache;
+      try {
+        cache=await caches.open(SHELL);
+        const cached=await cache.match(request,{ignoreVary:true});
+        if(cached)return cached;
+      } catch { /* Continue without offline storage. */ }
+      const response=await fetch(request);
+      if(response.ok)try{await cache?.put(request,response.clone());}catch{/* Quota exceeded. */}
+      return response;
+    })());
   }else if(assets.has(url.href)||relative.startsWith('assets/')){
     event.respondWith((async()=>{
       try{
-        const current=await (await caches.open(SHELL)).match(request);if(current)return current;
+        const current=await (await caches.open(SHELL)).match(request,{ignoreVary:true});if(current)return current;
         for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==SHELL&&key!==GAMES){
-          const previous=await (await caches.open(key)).match(request);if(previous)return previous;
+          const previous=await (await caches.open(key)).match(request,{ignoreVary:true});if(previous)return previous;
         }
       }catch{/* Cache storage failure must not block an online resource. */}
       return fetch(request);

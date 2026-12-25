@@ -1,0 +1,484 @@
+import "./coach.css";
+import { analyzeEyes } from "./eye-shapes";
+import { cutCandidates } from "./tactical-hints";
+import {
+  beforeMove,
+  commentary,
+  countLiberties,
+  danger,
+  explain,
+  highlights,
+  side,
+} from "./coach";
+import { coord, restorePosition } from "./position";
+import { indexOfPoint } from "./lessons/course";
+import type { Advice, Level } from "./kata";
+import type { Go } from "./engine";
+
+const el = (id: string) => document.getElementById(id)!;
+export function engineLabel(actual: Level, requested: string) {
+  return (
+    (actual === requested ? "" : "已降级 · ") +
+    (actual === "local" ? "本地规则" : "KataGo " + actual)
+  );
+}
+interface Context {
+  show: (game: Go, point: number) => void;
+  pause: () => void;
+  practice: (id: number, step: number) => void;
+  worker: () => Worker;
+  release: (worker: Worker) => void;
+  komi: () => number;
+}
+
+export class CoachPanel {
+  private game!: Go;
+  private selected = -1;
+  private panel = el("coach");
+  private level = el("coach-level") as HTMLSelectElement;
+  private engine = "本机讲解";
+  private query = el("coach-query") as HTMLInputElement;
+  private pending?: Worker;
+  private alarm?: ReturnType<typeof setTimeout>;
+  private pinned = false;
+  private bot = false;
+  private busy = false;
+  private disabled = false;
+  trial = false;
+  private picking = false;
+  private speech?: SpeechSynthesisUtterance;
+  private stopSpeech() {
+    if (!this.speech) return;
+    this.speech = undefined;
+    speechSynthesis.cancel();
+    el("coach-read").textContent = "朗读";
+  }
+  private read() {
+    if (this.speech) return this.stopSpeech();
+    const voice = speechSynthesis
+      .getVoices()
+      .find((v) => v.localService && /^zh[-_]CN/i.test(v.lang));
+    if (!voice) return;
+    const phrase = (this.speech = new SpeechSynthesisUtterance(
+      el("coach-note").textContent || "",
+    ));
+    phrase.voice = voice;
+    phrase.lang = voice.lang;
+    phrase.rate = 0.9;
+    phrase.onend = phrase.onerror = () => {
+      if (this.speech === phrase) this.stopSpeech();
+    };
+    el("coach-read").textContent = "停止";
+    speechSynthesis.speak(phrase);
+  }
+  pick(i: number) {
+    if (!this.picking) return false;
+    this.ask(coord(i, this.game.n));
+    return true;
+  }
+
+  constructor(private ctx: Context) {
+    el("ask-coach").onclick = () =>
+      this.panel.hidden ? this.open() : this.close();
+    el("coach-close").onclick = () => this.close();
+    if ("speechSynthesis" in window) {
+      const refresh = () =>
+        (el("coach-read").hidden = !speechSynthesis
+          .getVoices()
+          .some((v) => v.localService && /^zh[-_]CN/i.test(v.lang)));
+      refresh();
+      speechSynthesis.addEventListener("voiceschanged", refresh);
+      el("coach-read").onclick = () => this.read();
+    }
+    el("coach-point").onclick = () => {
+      if (this.game.ended) return this.report();
+      if (this.busy) return this.note("等小弈落子后再试。");
+      this.note("点一个空点预览这手棋，或点一块棋数气。这次点击不会落子。");
+      this.picking = true;
+      this.action("取消试下", () => this.last());
+    };
+    el("coach-hint").onclick = () => this.hint();
+    el("coach-last").onclick = () => this.last();
+    el("coach-danger").onclick = () => this.risks();
+    el("coach-review").onclick = () => this.report();
+    el("coach-form").onsubmit = (e) => {
+      e.preventDefault();
+      this.ask(this.query.value.trim());
+    };
+    el("focus-toggle").addEventListener("click", () => this.close());
+    document.addEventListener("keydown", (e) => {
+      if (
+        e.key === "Escape" &&
+        !document.querySelector("dialog[open]") &&
+        !this.panel.hidden
+      ) {
+        if (this.trial) this.defaultNote();
+        else this.close();
+      }
+    });
+  }
+
+  private clear() {
+    this.stopSpeech();
+    this.picking = false;
+    this.pending?.terminate();
+    this.pending = undefined;
+    clearTimeout(this.alarm);
+    document.querySelector("[data-advice]")?.removeAttribute("data-advice");
+    this.trial = false;
+    el("board").inert = false;
+
+    el("coach-tools").hidden = false;
+    el("coach-form").hidden = false;
+    document.querySelector<HTMLElement>(".position-ribbon")!.inert = false;
+    el("mark-tools").inert = false;
+    el("play-panel").inert = false;
+    el("review-panel").inert = false;
+    el("coach-actions").replaceChildren();
+  }
+  private restore() {
+    const repaint = this.pinned || this.trial;
+    this.clear();
+    if (repaint) this.ctx.show(this.game, this.selected);
+    this.pinned = false;
+  }
+  close() {
+    this.restore();
+    this.panel.hidden = true;
+    el("ask-coach").setAttribute("aria-expanded", "false");
+  }
+  open() {
+    if (this.disabled) return;
+    this.ctx.pause();
+    this.panel.hidden = false;
+    el("ask-coach").setAttribute("aria-expanded", "true");
+    this.defaultNote();
+    this.panel.scrollIntoView({ block: "nearest" });
+  }
+  sync(
+    game: Go,
+    selected: number,
+    bot: boolean,
+    disabled: boolean,
+    engine?: string,
+  ) {
+    this.clear();
+    this.pinned = false;
+    this.game = game;
+    this.selected = selected;
+    this.bot = bot;
+    this.busy = bot && game.turn === 2 && !game.ended;
+    this.engine = engine || "本机讲解";
+    this.disabled = disabled;
+    el("ask-coach").hidden = disabled;
+    if (disabled) this.close();
+    else if (!this.panel.hidden) this.defaultNote();
+  }
+  private defaultNote() {
+    if (this.game.ended) this.report();
+    else if (this.selected >= 0 && this.game.board[this.selected])
+      this.note(countLiberties(this.game, this.selected));
+    else this.last();
+  }
+  private note(text: string, engine = this.engine) {
+    this.restore();
+    el("coach-note").textContent = text;
+    el("coach-engine").textContent = engine;
+  }
+  private action(name: string, fn: () => void) {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.onclick = fn;
+    el("coach-actions").append(b);
+  }
+  private pin(point: number) {
+    this.pinned = true;
+    this.ctx.show(this.game, point);
+    document
+      .querySelectorAll("#board .intersection")
+      [point]?.setAttribute("data-advice", "");
+  }
+  private last() {
+    const g = this.game;
+    const index = g.history.length - 1;
+    const mine = this.bot && index > 0 && g.history[index].color === 2;
+    this.note(
+      (mine ? commentary(g, index - 1) + "\n" : "") + commentary(g, index),
+    );
+    if (index >= 0 && !this.busy && !g.ended) {
+      const j = mine ? index - 1 : index;
+      this.action(mine ? "再看我的一手" : "回看这手", () => this.replay(j));
+    }
+    if (!this.busy && !g.ended)
+      this.action("推荐下一手", () => this.analyze(this.game));
+  }
+  private risks() {
+    const all = danger(this.game);
+    this.note(
+      all.length
+        ? "共有 " +
+            all.length +
+            " 块棋只剩一口气。点下方坐标，在棋盘上找出它的最后一口气。"
+        : "目前没有只剩一口气的棋块。点棋子可以数气，留意斜着相邻的棋还没有实连。",
+    );
+    for (const c of all.slice(0, 6))
+      this.action(side(c.color) + coord(c.anchor, this.game.n), () => {
+        this.note(countLiberties(this.game, c.anchor));
+        this.pin(c.anchor);
+        this.action("再看其他棋块", () => this.risks());
+      });
+    if (all.length) this.pin(all[0].anchor);
+  }
+  private hint() {
+    if (this.game.ended) return this.report();
+    if (this.busy) return this.note("小弈正在应手。先看看刚才那颗棋有几口气。");
+    const c = danger(this.game)[0];
+    this.note(
+      c
+        ? c.color === this.game.turn
+          ? "哪块棋只剩一口气了？试着找一手让它长出去。"
+          : "对方有棋只剩一口气。你能找到最后那个空点吗？"
+        : "先看角，再看边。找一个既有发展空间，又不会挤住自己出路的点。",
+    );
+    if (c)
+      this.action("圈出棋块", () => {
+        this.pin(c.anchor);
+        el("coach-note").textContent = countLiberties(this.game, c.anchor);
+      });
+    this.action("看推荐点", () => this.analyze(this.game));
+  }
+  private analyze(g: Go, compare = false, showEstimate = false) {
+    if (g.ended) return this.report();
+    if (this.busy) return this.note("等小弈落子后，再看下一手。");
+    this.note(
+      "正在为" + side(g.turn) + "棋找下一手，首次使用需加载本机模型…",
+      "本机分析",
+    );
+    const played = compare
+      ? this.game.history[g.history.length].move
+      : undefined;
+    const fallback = () =>
+      this.note(
+        "暂时无法分析。可以先点「谁有危险」数气，或切换到入门模式再试。",
+      );
+    try {
+      const w = (this.pending = this.ctx.worker());
+      this.alarm = setTimeout(fallback, 30000);
+      w.onerror = () => {
+        if (this.pending === w) fallback();
+      };
+      w.onmessage = ({ data }: MessageEvent<Advice & { error?: string }>) => {
+        if (this.pending !== w) return;
+        if (data.error) return fallback();
+        this.pending = undefined;
+        this.ctx.release(w);
+        const { move, reply, engine, lead, win } = data;
+        const name = engineLabel(engine, this.level.value);
+        const title =
+          side(g.turn) +
+          (move === null ? "棋可考虑" : "棋可试 " + coord(move, g.n) + "。");
+        const actual = played == null ? "停一手" : coord(played, g.n);
+        const diff = data.difference;
+        const context = !compare
+          ? ""
+          : move === played
+            ? "实战和小弈选了同一手。"
+            : played === null
+              ? "实战停了一手。"
+              : "实战下在" + actual + "。";
+        const estimate =
+          diff === undefined
+            ? ""
+            : Math.abs(diff) < 1
+              ? "两种下法的估计目差不到 1 目。"
+              : "模型粗估，这手比实战" +
+                (diff > 0 ? "多" : "少") +
+                "约 " +
+                Math.abs(diff).toFixed(1) +
+                " 目。";
+        const text = context + title + explain(g, move) + estimate;
+        if (compare) this.demo(g, [], text, name);
+        else this.note(text, name);
+        if (move !== null) {
+          if (compare)
+            document
+              .querySelectorAll("#board .intersection")
+              [move]?.setAttribute("data-advice", "");
+          else this.pin(move);
+          this.action("试下这手", () =>
+            this.demo(
+              g,
+              reply === undefined ? [move] : [move, reply],
+              text,
+              name,
+              1,
+            ),
+          );
+        }
+        if (win !== undefined && lead !== undefined) {
+          const estimatePosition = () => {
+            el("coach-note").textContent =
+              text +
+              "\n" +
+              side(g.turn) +
+              "棋胜率约 " +
+              Math.round(win * 100) +
+              "%，预计" +
+              (lead >= 0 ? "领先" : "落后") +
+              Math.abs(lead).toFixed(1) +
+              " 目（贴 " +
+              this.ctx.komi() +
+              "）。仅供参考，盘面明暗表示影响力。";
+          };
+          if (showEstimate) estimatePosition();
+          else this.action("形势估计", estimatePosition);
+        } else if (showEstimate)
+          el("coach-note").append(
+            "入门规则不估算胜率，请在设置中选择 KataGo。",
+          );
+      };
+      w.postMessage({
+        id: 0,
+        played,
+        level: this.level.value,
+        base: new URL(import.meta.env.BASE_URL, document.baseURI).href,
+        position: g,
+        komi: this.ctx.komi(),
+      });
+    } catch {
+      fallback();
+    }
+  }
+  private demo(
+    start: Go,
+    line: (number | null)[],
+    text: string,
+    name: string,
+    step = 0,
+  ) {
+    const copy = restorePosition(start);
+    for (const p of line.slice(0, step))
+      if (copy.play(p)) return this.note("这条变化已不可用，请重新分析。");
+    this.clear();
+    this.pinned = false;
+    el("coach-note").textContent =
+      "演示 · " + (step ? commentary(copy, copy.history.length - 1) : text);
+    el("coach-engine").textContent = name;
+    this.trial = true;
+    el("board").inert = true;
+    el("play-panel").inert = true;
+    el("review-panel").inert = true;
+    el("coach-tools").hidden = true;
+    el("coach-form").hidden = true;
+    document.querySelector<HTMLElement>(".position-ribbon")!.inert = true;
+    el("mark-tools").inert = true;
+    this.ctx.show(copy, line[step - 1] ?? -1);
+    if (step < line.length)
+      this.action(
+        step ? "看对方应手" : name === "实战回看" ? "看实战" : "试下这手",
+        () => this.demo(start, line, text, name, step + 1),
+      );
+    if (step > 0)
+      this.action("退一步", () => this.demo(start, line, text, name, step - 1));
+    if (name === "实战回看")
+      this.action("对比小弈下法", () => this.analyze(start, true));
+    this.action("回到原局", () => this.defaultNote());
+  }
+  private replay(i: number) {
+    const start = beforeMove(this.game, i);
+    const moves = this.game.history.slice(i, i + 2);
+    const line = moves
+      .slice(0, moves[1]?.color === moves[0].color ? 1 : 2)
+      .map((h) => h.move);
+    this.demo(start, line, commentary(this.game, i), "实战回看");
+  }
+  private report() {
+    if (this.busy) return this.note("等小弈应手后再回看。");
+    const points = highlights(this.game, this.bot);
+    const tip =
+      points[0]?.course === 31
+        ? "棋子被提之前，先找它的最后一口气，看看能否救出。"
+        : points[0]?.course === 2
+          ? "留意落子后只剩一气的位置。"
+          : "看看棋子落下前后，双方的气有什么变化。";
+    this.note(
+      points.length
+        ? "本局 " + this.game.history.length + " 手。" + tip + "点选一手回看。"
+        : "还没有可回看的落子。先下一手，再来看看。",
+      "本机复盘",
+    );
+    for (const p of points)
+      this.action("第 " + (p.index + 1) + " 手 · " + p.title, () => {
+        this.replay(p.index);
+        this.action("专项练习", () => {
+          this.close();
+          this.ctx.practice(p.course, p.step);
+        });
+      });
+  }
+  private eyes(i: number) {
+    const eyes = i >= 0 ? analyzeEyes(this.game, i) : null;
+    this.note(
+      eyes?.note ||
+        "两只独立的真眼通常能做活。先点棋块，再问「能活吗」。复杂死活需要继续试下。",
+    );
+    if (eyes) this.pin(i);
+    this.action("练习真眼与假眼", () => {
+      this.close();
+      this.ctx.practice(8, 0);
+    });
+  }
+  private ask(q: string) {
+    const g = this.game;
+    this.query.value = "";
+    const key = q.toUpperCase().match(/[A-Z]\d+/)?.[0];
+    if (key) {
+      let i: number;
+      try {
+        i = indexOfPoint(key, g.n);
+      } catch {
+        return this.note(
+          "坐标不在当前棋盘内。围棋列号跳过 I，行号从下往上数。",
+        );
+      }
+      if (/眼|活|死/.test(q)) return this.eyes(i);
+      if (g.ended && !g.board[i]) return this.report();
+      this.note(
+        g.board[i] ? countLiberties(g, i) : key + " · " + explain(g, i),
+      );
+      this.pin(i);
+      if (!g.board[i] && !this.busy && !restorePosition(g).play(i))
+        this.action("试下这手", () =>
+          this.demo(g, [i], explain(g, i), "本机试下", 1),
+        );
+      return;
+    }
+    if (/眼|活|死/.test(q)) return this.eyes(this.selected);
+    if (/断点|切断/.test(q)) {
+      const cuts = cutCandidates(g);
+      this.note(
+        cuts.length
+          ? "可以试着从这些点切断对手的潜在联系。能否切成功，还要看对方应手。"
+          : "暂时没找到可直接插入的断点。斜连和跳连仍然需要看对方能否切断。",
+      );
+      for (const c of cuts.slice(0, 5))
+        this.action(coord(c.point, g.n), () => this.ask(coord(c.point, g.n)));
+      return;
+    }
+    if (/危险|吃|救|逃/.test(q)) return this.risks();
+    if (/复盘|错/.test(q)) return this.report();
+    if (/上一步|上一手|刚才|上手/.test(q)) return this.last();
+    if (/推荐|下哪|怎么下|下一手|形势|胜率|领先|谁赢/.test(q))
+      return this.analyze(g, false, /形势|胜率|领先|谁赢/.test(q));
+    if (/气/.test(q) && this.selected >= 0 && g.board[this.selected])
+      return this.note(countLiberties(g, this.selected));
+    if (/连|断/.test(q))
+      return this.note(
+        "只有上下左右直接相邻的同色棋子才共享气。细丝表示可能接上，对方仍能抢占断点。",
+      );
+    if (/对方|为什么/.test(q)) return this.last();
+    this.note(
+      "我能帮你数气、看危险、讲上一手和推荐落点。试试输入「E5 能下吗」或「谁有危险」。",
+    );
+  }
+}

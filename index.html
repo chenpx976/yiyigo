@@ -28,7 +28,16 @@
       <small id="course-warning" role="status"></small>
     </div>
   </section>
-  <div class="position-ribbon"><button class="quiet" data-pen-toggle>标记</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂这块棋 ↗</button></div>
+  <div class="position-ribbon"><button class="quiet" data-pen-toggle>标记</button><button class="quiet" id="ask-coach" aria-controls="coach" aria-expanded="false">问小弈</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂这块棋 ↗</button></div>
+  <section id="coach" aria-label="小弈围棋老师" hidden>
+    <header><strong>小弈</strong><small id="coach-engine">本机讲解</small><button id="coach-read" hidden>朗读</button><button id="coach-close" aria-label="收起小弈">收起</button></header>
+    <div id="coach-note" aria-live="polite"></div>
+    <div id="coach-actions"></div>
+    <div id="coach-tools">
+      <button id="coach-hint">给点提示</button><button id="coach-danger">谁有危险</button><button id="coach-point">试下</button><button id="coach-last">上一手</button><button id="coach-review">复盘</button>
+    </div>
+    <form id="coach-form"><input id="coach-query" aria-label="问小弈" placeholder="试问「E5 有几口气？」" maxlength="100"><button>提问</button></form>
+  </section>
   <div class="eye-demo-bar"><button id="eye-demo" hidden aria-pressed="false">演示关键一手</button><div id="eye-comparison" hidden role="group" aria-label="先手结果对比"><button id="eye-own-first" aria-pressed="false">本方先手 · 做活</button><button id="eye-opponent-first" aria-pressed="false">对手先手 · 抢点</button></div><p id="eye-demo-caption" hidden role="status"></p></div>
   <aside class="control-dock" aria-label="棋局操作">
    <div id="play-panel">
@@ -53,6 +62,8 @@
 <dialog id="settings-dialog" aria-labelledby="settings-title"><div class="dialog-head"><span class="section-label">YOUR GAME</span><button data-close aria-label="关闭设置">✕</button></div><h2 id="settings-title">设置</h2><p>调整棋局偏好，安装应用或检查版本更新。</p>
  <label class="field">新局棋盘大小<select id="size"><option value="9">9 路 · 轻松一局</option><option value="13">13 路 · 渐入佳境</option><option value="19">19 路 · 完整天地</option></select></label>
  <label class="field">对弈方式<select id="opponent"><option value="human">同屏双人</option><option value="bot">与小弈对弈 · 你执黑</option></select></label>
+ <label class="field">小弈棋力<select id="coach-level"><option value="local">入门 · 本地规则</option><option value="b6">轻练 · KataGo b6</option><option value="b10" selected>进阶 · KataGo b10</option></select></label>
+ <p class="fine">首次分析或陪练按需加载，轻练约 15 MB，进阶约 23 MB。棋局留在本机，加载失败会切换到较轻的引擎。</p>
  <label class="toggle-field"><input id="eye-hints" type="checkbox" checked> 选中时显示眼形与分眼候选</label><label class="toggle-field"><input id="tactical-hints" type="checkbox"> 显示断点与双打吃候选</label><p class="fine">打吃始终提示。候选不保证切断或得子；悬停空点可预览单手变化。</p><label class="toggle-field"><input id="fps-toggle" type="checkbox"> 显示性能监控</label><p class="fine">静置 0 FPS 表示已停绘。CPU 耗时不代表 GPU 时间。</p><button class="primary" id="new">开始新局</button><button id="export" class="wide">导出当前棋谱</button><section class="pwa-settings" aria-labelledby="pwa-title"><h3 id="pwa-title">应用与更新</h3><dl class="app-version"><div><dt>版本 · 北京时间</dt><dd id="app-version"></dd></div></dl><div class="pwa-actions"><button id="pwa-check" disabled>检查更新</button><button id="pwa-install" hidden>安装弈意</button><button id="pwa-update" hidden>更新并重新打开</button></div><p id="pwa-update-status" class="fine" role="status">有新版本时，由你决定何时更新。</p><p id="pwa-status" class="fine" role="status">首次联网打开后准备离线资源。</p><p class="fine">支持安装的浏览器可添加到桌面。iPhone / iPad：在 Safari 分享菜单中选择“添加到主屏幕”。未提供安装入口时，仍可在浏览器中使用。</p></section>
 </dialog>
 <dialog id="record-dialog" aria-labelledby="record-title"><div class="dialog-head"><span class="section-label">GAME ARCHIVE</span><button data-close aria-label="关闭棋谱详情">✕</button></div><h2 id="record-title">每一局，都有回响。</h2><p id="game-meta"></p><a id="source" target="_blank" rel="noreferrer">查看棋谱来源 ↗</a><p class="fine"><span id="record-credit"></span> <a id="record-license" hidden href="./games/LICENSE.txt" target="_blank" rel="noreferrer">CC BY-NC-SA 4.0</a></p><label class="import">导入自己的 SGF 棋谱<input type="file" id="import" accept=".sgf"></label></dialog>
