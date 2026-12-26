@@ -1,3 +1,4 @@
+import { choose } from "./menu.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -70,8 +71,7 @@ test(
     await click("下一步");
     await page.locator('[aria-label^="A1 "][data-figure]').waitFor();
     await page.reload();
-    await page.locator(".intersection").first().waitFor();
-    await click("学围棋");
+    await page.locator("#teacher").waitFor();
     assert.match(await page.innerText("#guide-text"), /角上/);
     await click("上一步");
     await page.locator('[aria-label^="C6 "][data-figure]').waitFor();
@@ -169,7 +169,7 @@ test(
       null,
       { timeout: 9500 },
     );
-    await page.selectOption("#course-delay", "0");
+    await choose(page,"course-delay","0");
     await stone("A2");
     await click("下一题");
     await stone("J8");
@@ -278,8 +278,7 @@ test(
       () => document.querySelector("#board").dataset.stoneCount === "2",
     );
     await page.reload();
-    await page.locator(".intersection").first().waitFor();
-    await click("学围棋");
+    await page.locator("#teacher").waitFor();
     assert.equal(await page.getAttribute("#board", "data-stone-count"), "2");
     await click("同屏双人");
     await click("停一手");
@@ -291,8 +290,8 @@ test(
     assert.equal(await saved(), before);
     await click("学围棋");
     await lesson(1);
-    await page.selectOption("#course-jump", "1");
-    await page.selectOption("#course-delay", "3");
+    await choose(page,"course-jump","1");
+    await choose(page,"course-delay","3");
     await stone("A2");
     await page.locator("#course-pause").click({ timeout: 18000 });
     await page.waitForTimeout(3200);
@@ -305,16 +304,15 @@ test(
       null,
       { timeout: 20000 },
     );
-    await page.selectOption("#course-jump", "0");
+    await choose(page,"course-jump","0");
     await click("7 口");
     await page.reload();
-    await page.locator(".intersection").first().waitFor();
-    await click("学围棋");
+    await page.locator("#teacher").waitFor();
     assert.equal(await page.inputValue("#course-delay"), "3");
     assert.equal(await page.inputValue("#course-jump"), "0");
     assert.match(await page.innerText("#course-step"), /答对/);
     await click("下一题");
-    await page.selectOption("#course-delay", "0");
+    await choose(page,"course-delay","0");
     await stone("A2");
     assert.equal(await page.isVisible("#course-pause"), false);
     await page.evaluate(() =>
@@ -330,8 +328,7 @@ test(
       ),
     );
     await page.reload();
-    await page.locator(".intersection").first().waitFor();
-    await click("学围棋");
+    await page.locator("#teacher").waitFor();
     assert.match(await page.innerText("#question"), /刀五/);
     const migrated = await page.evaluate(() =>
       JSON.parse(localStorage.getItem("yiyigo-teaching-v1")),
@@ -379,7 +376,7 @@ test(
       }
       assert.equal(await page.locator("[data-figure]").count(), 0);
       assert.ok(await page.isHidden("#guide-text"));
-      await page.selectOption("#course-delay", "0");
+      await choose(page,"course-delay","0");
       for (const [j, p] of lesson.problems.entries()) {
         const key = Object.keys(p.answers)[0];
         const actual = await page.innerText("#question");

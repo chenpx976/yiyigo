@@ -1,6 +1,6 @@
 import loader from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?url";
 import runtime from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url";
-import type { Advice } from "./kata";
+import type { Advice, Level } from "./kata";
 import { Go } from "./engine";
 
 declare const __ENGINE_BYTES__: Record<string, number>;
@@ -12,8 +12,16 @@ const progress =
   document.querySelector<HTMLProgressElement>("#engine-progress")!;
 
 let generation = 0;
-export function reportEngineError(message?: string) {
-  if (!message) return;
+let selected: Level = "local";
+const failures = new Map<Level, string>();
+export function reportEngineError(message?: string, model: Level = selected) {
+  if (!message) {
+    failures.delete(model);
+    return;
+  }
+  if (model === "local") return;
+  failures.set(model, message);
+  if (model !== selected) return;
   generation++;
   error.textContent =
     (navigator.onLine ? "" : "网络已断开，请联网后重试。\n") + message;
@@ -124,21 +132,32 @@ function verify(worker: Worker, model: string) {
 }
 
 export function setupEngineDownload(
-  level: HTMLSelectElement,
   take: () => Worker,
   release: (worker: Worker) => void,
 ) {
   const cacheKey = "yiyigo:" + base.href + ":engine-v1";
 
-  async function refresh() {
-    const id = ++generation,
-      model = level.value;
+  const options =
+    document.querySelector<HTMLFieldSetElement>("#engine-options")!;
+  const tabs = document.querySelectorAll<HTMLButtonElement>(
+    '#settings-tabs button:not([data-section="general"])',
+  );
+  async function refresh(model: Level) {
+    if (button.disabled) return;
+    selected = model;
+    const id = ++generation;
     progress.hidden = true;
     error.textContent = "";
     button.hidden = model === "local";
     button.textContent = "下载引擎";
     state.textContent = button.hidden ? "本地规则无需下载。" : "";
-    if (button.hidden || !("caches" in window)) return;
+    if (button.hidden) return;
+    const mb = files(model).reduce((s, f) => s + f.size, 0) / 1e6;
+    state.textContent =
+      "KataGo " + model + " · 含运行库约 " + mb.toFixed(1) + " MB";
+    if (failures.has(model))
+      return reportEngineError(failures.get(model), model);
+    if (!("caches" in window)) return;
     try {
       if (!(await caches.has(cacheKey))) return;
       const cache = await caches.open(cacheKey);
@@ -153,18 +172,14 @@ export function setupEngineDownload(
       if (id === generation) reportEngineError(String(e));
     }
   }
-  level.addEventListener("change", refresh);
-  void refresh();
-  document.querySelectorAll('[data-dialog="settings-dialog"]').forEach(trigger =>
-    trigger.addEventListener("click", () => {
-      if (!button.disabled && !error.textContent && progress.hidden) void refresh();
-    }),
-  );
   button.onclick = async () => {
     generation++;
-    const model = level.value,
+    const model = selected,
       retry = !!error.textContent;
-    button.disabled = level.disabled = true;
+    button.disabled = options.disabled = true;
+    tabs.forEach(
+      (tab) => (tab.disabled = tab.getAttribute("aria-pressed") !== "true"),
+    );
     button.textContent = "准备中…";
     error.textContent = "";
     progress.hidden = false;
@@ -179,6 +194,7 @@ export function setupEngineDownload(
       await verify(worker, model);
       release(worker);
       error.textContent = "";
+      failures.delete(model);
       state.textContent = "KataGo " + model + " 已保存，试算通过";
       button.textContent = "验证引擎";
     } catch (e) {
@@ -187,7 +203,9 @@ export function setupEngineDownload(
       reportEngineError(String(e));
       button.textContent = "重试下载";
     } finally {
-      button.disabled = level.disabled = false;
+      button.disabled = options.disabled = false;
+      tabs.forEach((tab) => (tab.disabled = false));
     }
   };
+  return refresh;
 }

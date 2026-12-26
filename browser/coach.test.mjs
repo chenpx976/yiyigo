@@ -1,3 +1,4 @@
+import { startBot } from "./menu.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -36,7 +37,7 @@ async function setup(t, dev = false) {
 }
 
 test(
-  "bundled KataGo runs both networks on all board sizes",
+  "bundled KataGo runs all three networks on all board sizes",
   { timeout: 60000 },
   async (t) => {
     const p = await setup(t);
@@ -45,7 +46,7 @@ test(
         const worker = new Worker("./assets/" + file, { type: "module" });
         const out = [];
         for (const n of [9, 13, 19])
-          for (const level of ["b6", "b10"]) {
+          for (const level of ["b6", "b10", "b15"]) {
             const position = {
               board: Array(n * n).fill(0),
               turn: 1,
@@ -143,7 +144,7 @@ test(
     assert.match(await p.innerText("#coach-note"), /E4/);
     await p.screenshot({ path: "artifacts/coach-hint.png", fullPage: true });
     await p.getByText("看推荐点", { exact: true }).click();
-    await p.waitForSelector("#coach-engine:text('KataGo b10')");
+    await p.waitForSelector("#coach-engine:text('KataGo b6')");
     await p.getByText("试下这手", { exact: true }).click();
     await p.waitForSelector('#board[data-stone-count="7"]');
     await p.getByText("看对方应手", { exact: true }).click();
@@ -155,7 +156,7 @@ test(
     await p.waitForSelector('#board[data-stone-count="6"]');
     await p.click("#ask-coach");
     await p.getByText("推荐下一手", { exact: true }).click();
-    await p.waitForSelector("#coach-engine:text('KataGo b10')");
+    await p.waitForSelector("#coach-engine:text('KataGo b6')");
     await p.click("#coach-point");
     await play(49);
     assert.equal(await save(), saved);
@@ -172,7 +173,7 @@ test(
     await p.click("#pass");
     await p.getByText(/第 7 手 · 下一手被提/).click();
     await p.getByText("对比小弈下法", { exact: true }).click();
-    await p.waitForSelector("#coach-engine:text('KataGo b10')");
+    await p.waitForSelector("#coach-engine:text('KataGo b6')");
     await p.setViewportSize({ width: 1366, height: 900 });
     await p.screenshot({ path: "artifacts/coach-review.png", fullPage: true });
     await p.locator("#coach").getByText("回到原局", { exact: true }).click();
@@ -190,9 +191,7 @@ test(
     const p = await setup(t);
     await p.waitForFunction(() => navigator.serviceWorker.controller !== null);
     await p.context().setOffline(true);
-    await p.click('.header-tools [data-dialog="settings-dialog"]');
-    await p.selectOption("#opponent", "bot");
-    await p.keyboard.press("Escape");
+    await startBot(p, "b10");
     await p.locator(".intersection").nth(40).click();
     await p.waitForSelector('#board[data-stone-count="2"]');
     assert.match(await p.innerText("#coach-engine"), /降级.*本地规则/);
@@ -229,10 +228,7 @@ test(
   { timeout: 30000 },
   async (t) => {
     const p = await setup(t, true);
-    await p.click('.header-tools [data-dialog="settings-dialog"]');
-    await p.selectOption("#coach-level", "b6");
-    await p.selectOption("#opponent", "bot");
-    await p.keyboard.press("Escape");
+    await startBot(p, "b6");
     await p.locator(".intersection").nth(40).click();
     await p.waitForSelector('#board[data-stone-count="2"]');
     assert.equal(await p.innerText("#coach-engine"), "KataGo b6");
@@ -247,7 +243,7 @@ test(
     await p.click("#ask-coach");
     await p.click("#coach-hint");
     await p.getByText("看推荐点", { exact: true }).click();
-    await p.waitForSelector("#coach-engine:text('KataGo b6')");
+    await p.waitForSelector("#coach-engine:text('KataGo b10')");
     await p.click("#play-tab");
     await p.waitForSelector('#board[data-stone-count="2"]');
   },
@@ -316,9 +312,7 @@ test(
       if (state.content > state.height + 1)
         assert.ok(state.paging, JSON.stringify(state));
     };
-    await p.click('.header-tools [data-dialog="settings-dialog"]');
-    await p.selectOption("#opponent", "bot");
-    await p.click("#new");
+    await startBot(p, "b10");
     for (const [j, i] of [40, 20, 60].entries()) {
       await p.locator(".intersection").nth(i).click();
       await p.waitForFunction(

@@ -1,3 +1,4 @@
+import { choose } from "./menu.mjs";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -127,7 +128,7 @@ test('replay bursts preserve the final board and reuse hit targets', { timeout: 
     let receive;
     const incoming = new Promise(resolve => { receive = resolve; });
     await page.route('**/games/*.sgf', route => receive(route));
-    await page.selectOption('#games', '1');
+    await choose(page,"games",'1');
     const route = await incoming;
     await page.evaluate(() => {
       window.holdReplayFrame = true;

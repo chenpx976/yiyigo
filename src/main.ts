@@ -1,3 +1,5 @@
+import { setupPreferences, type Opponent } from "./preferences";
+import { setupMenuPickers } from "./menu-picker";
 import { setupEngineDownload, reportEngineError } from "./engine-download";
 import { CoachPanel, engineLabel } from "./coach-panel";
 import type { Advice, Recommendation } from "./kata";
@@ -19,9 +21,8 @@ const get = <T extends HTMLElement = HTMLElement>(id: string) => {
   if (!e) throw Error(`Missing #${id}`);
   return e as T;
 };
-const size = get<HTMLSelectElement>("size"),
-  opponent = get<HTMLSelectElement>("opponent"),
-  games = get<HTMLSelectElement>("games"),
+let opponent: Opponent = "human";
+const games = get<HTMLSelectElement>("games"),
   timeline = get<HTMLInputElement>("timeline");
 for (const n of [9, 13, 19]) {
   const group = document.createElement("optgroup");
@@ -58,11 +59,6 @@ const teacher = new Teacher((g,pin,animate,quiet)=>{
   marks.sync(g);
   board.render(g,pin,animate,!quiet,quiet);
 }, exitCourse, ping);
-const level = get<HTMLSelectElement>("coach-level");
-try {
-  const saved=localStorage.getItem("yiyigo-level");
-  if(saved&&["local","b6","b10"].includes(saved))level.value=saved;
-} catch { /* Use default. */ }
 let idleWorker:Worker|null=null;
 let botTimer:ReturnType<typeof setTimeout>|undefined;
 function createWorker(){
@@ -78,7 +74,16 @@ function releaseWorker(w:Worker){
   idleWorker?.terminate();
   idleWorker=w;
 }
-setupEngineDownload(level, createWorker, releaseWorker);
+const {profiles,prepare}=setupPreferences({
+  current:()=>({n:game.n,opponent,scope:review?"review":"play"}),
+  start:newGame,
+  changed:scope=>{
+    if(teacher.active || lessonReturn || scope !== (review?"review":"play"))return;
+    update();
+    if(!review) scheduleBot();
+  },
+  download:setupEngineDownload(createWorker, releaseWorker),
+});
 const coach=new CoachPanel({
   show:(g,i)=>{
     board.render(g,i,true,!review);
@@ -87,6 +92,7 @@ const coach=new CoachPanel({
   },
   pause:()=>{flushSeek();stop()},
   practice:(id,step)=>enterCourse(()=>teacher.open(id,step)),
+  profile:()=>review ? profiles.review : profiles.play,
   record:()=>review && !lessonReturn && kifu ? {moves:kifu.moves, cursor, playing:!!auto} : undefined,
   worker:takeWorker, release:releaseWorker,
   komi:()=>{
@@ -94,10 +100,6 @@ const coach=new CoachPanel({
     return review&&Number.isFinite(km)?km:7.5;
   }
 });
-level.onchange=()=>{
-  try{localStorage.setItem("yiyigo-level",level.value)}catch{/* Session only. */}
-  if(!teacher.active){update();scheduleBot();}
-};
 function enterCourse(start:()=>void){
   coach.close();
   if(lessonReturn)closeLesson();
@@ -151,7 +153,7 @@ function persist(position:Go=game) {
       "yiyigo-v1",
       JSON.stringify({
         sgf: serializeSGF(position),
-        opponent: opponent.value,
+        opponent,
       }),
     );
     saveFailed = false;
@@ -212,7 +214,7 @@ function inspect(i: number) {
 function update(animate = false,engine?:string,reply?:Recommendation) {
   marks.sync(game);
   board.render(game, selected, animate, !review);
-  coach.sync(game,selected,!review&&opponent.value==="bot",!!lessonReturn||(review&&!kifu),engine,reply);
+  coach.sync(game,selected,!review&&opponent==="bot",!!lessonReturn||(review&&!kifu),engine,reply);
   get("eye-lesson-note").hidden=lessonStep>=0;
   get("lesson-line-start").hidden=!lessonReturn||lessonStep>=0;
   get("lesson-line-controls").hidden=!lessonReturn||lessonStep<0;
@@ -230,14 +232,14 @@ function update(animate = false,engine?:string,reply?:Recommendation) {
       : "白棋落子";
   get("turn-stone").className = `stone ${game.turn === 1 ? "black" : "white"}`;
   get("move").textContent =
-    `第 ${game.history.length + 1} 手 · ${lessonReturn ? "做活教学示例" : review ? "真实棋谱回放" : opponent.value === "bot" ? "小弈陪练" : "同屏双人对弈"}`;
+    `第 ${game.history.length + 1} 手 · ${lessonReturn ? "做活教学示例" : review ? "真实棋谱回放" : opponent === "bot" ? "小弈陪练" : "同屏双人对弈"}`;
   get("cap-b").textContent = String(game.captures[1]);
   get("cap-w").textContent = String(game.captures[2]);
   get("board-label").textContent =
     `${game.n} 路 · ${lessonReturn ? "做活教学示例" : review ? "名局回响" : "一方天地"}`;
   get<HTMLButtonElement>("undo").disabled = !game.history.length;
   get<HTMLButtonElement>("pass").disabled =
-    game.ended || (!review && opponent.value === "bot" && game.turn === 2);
+    game.ended || (!review && opponent === "bot" && game.turn === 2);
   const canReplay = review && !!kifu?.moves.length;
   get<HTMLButtonElement>("prev").disabled = !canReplay || cursor <= 0;
   get<HTMLButtonElement>("guess-move").disabled = get<HTMLButtonElement>("next").disabled = !canReplay || cursor >= (kifu?.moves.length ?? 0);
@@ -252,6 +254,7 @@ function update(animate = false,engine?:string,reply?:Recommendation) {
   } else {
     timeline.removeAttribute('aria-valuetext');
   }
+  get("play-panel").dataset.opponent=opponent;
   const focus = selected >= 0 ? selected : game.history.at(-1)?.move;
   if (focus != null) inspect(focus);
   else {
@@ -280,7 +283,7 @@ function activate(i: number) {
     msg(lessonReturn?"教学示例不会落子；点击演示关键一手查看分眼。":"正在回看名局；切回自由对弈可继续你的棋局。");
     return;
   }
-  if (worker || (opponent.value === "bot" && game.turn === 2)) return;
+  if (worker || (opponent === "bot" && game.turn === 2)) return;
   move(i);
 }
 function move(i: number | null,engine?:string,reply?:Recommendation) {
@@ -321,20 +324,20 @@ function move(i: number | null,engine?:string,reply?:Recommendation) {
 }
 function scheduleBot() {
   cancelBot();
-  if (review || game.ended || opponent.value !== "bot" || game.turn !== 2)
+  if (review || game.ended || opponent !== "bot" || game.turn !== 2)
     return;
   const id = requestId;
   function failBot(message: string) {
     if (id !== requestId || review) return;
     cancelBot();
-    opponent.value = "human";
+    opponent = "human";
     update();
     persist();
     msg(message);
   }
   try {
     worker = takeWorker();
-    botTimer=setTimeout(()=>failBot("陪练响应超时，已切换双人，可继续落子。"),30000);
+    botTimer=setTimeout(()=>failBot("陪练响应超时，已切换双人，可继续落子。"),profiles.play.level==="b15"?70000:30000);
   } catch {
     failBot("浏览器未能启动陪练，已切换双人。");
     return;
@@ -344,7 +347,7 @@ function scheduleBot() {
     event: MessageEvent<Advice & { id: number; error?: string }>,
   ) => {
     if (id !== requestId || event.data.id !== id || review) return;
-    reportEngineError(event.data.error || event.data.warning);
+    reportEngineError(event.data.error || event.data.warning,profiles.play.level);
     if (event.data.error) {
       failBot("陪练计算失败，已切换双人，可继续落子。");
       return;
@@ -356,11 +359,11 @@ function scheduleBot() {
     releaseWorker(worker!);
     worker=null;
     cancelBot();
-    move(event.data.move,engineLabel(event.data.engine,level.value),event.data.response);
+    move(event.data.move,engineLabel(event.data.engine,profiles.play.level),event.data.response);
   };
-  worker.onerror = e => {reportEngineError(e.message);failBot("浏览器未能启动陪练，已切换双人。")};
+  worker.onerror = e => {reportEngineError(e.message,profiles.play.level);failBot("浏览器未能启动陪练，已切换双人。")};
   worker.postMessage({
-    id,level:level.value,base:new URL(import.meta.env.BASE_URL,document.baseURI).href,
+    id,...profiles.play,base:new URL(import.meta.env.BASE_URL,document.baseURI).href,
     position: {
       n: game.n,
       board: game.board,
@@ -382,6 +385,7 @@ function syncMode() {
     get(id).classList.toggle("active", active);
     get(id).setAttribute("aria-pressed", String(active));
   }
+  if(!lessonReturn)document.dispatchEvent(new Event("modechange"));
 }
 function closeLesson() {
   if(!lessonReturn)return;
@@ -424,9 +428,9 @@ document.querySelectorAll<HTMLButtonElement>('[data-eye-lesson]').forEach(button
     get("eye-demo").focus();
   };
 });
-function newGame() {
+function newGame(n:number, mode:Opponent) {
   const current = review ? savedGame : game;
-  if ((current.history.length || current.board.some(Boolean)) && !confirm("开始新局会清空当前自由对局，是否继续？")) return;
+  if ((current.history.length || current.board.some(Boolean)) && !confirm("开始新局会清空当前自由对局，是否继续？")) return false;
   cancelBot();
   recordLoader.cancel();
   stop();
@@ -435,35 +439,28 @@ function newGame() {
   kifu = null;
   cursor = 0;
   syncMode();
-  game = new Go(Number(size.value));
+  opponent=mode;
+  game = new Go(n);
   savedGame = game;
   selected = -1;
   update();
   persist();
   msg("新局已开始。角边有围地效率，战斗中先照顾急所。");
-  get<HTMLDialogElement>("settings-dialog").close();
+  if (opponent==="bot"&&!document.body.classList.contains("focus-mode")) coach.open();
+  return true;
 }
-get("new").onclick = newGame;
-// Board size is a new-game choice; selecting it never erases the live board.
-opponent.onchange = () => {
-  if (review) return;
-  persist();
-  update();
-  if(opponent.value==="bot"&&!document.body.classList.contains("focus-mode"))coach.open();
-  scheduleBot();
-};
 get("undo").onclick = () => {
   if (review) return;
   cancelBot();
   game.undo();
-  if (opponent.value === "bot" && game.turn === 2) game.undo();
+  if (opponent === "bot" && game.turn === 2) game.undo();
   selected = -1;
   update(true);
   persist();
   msg("已悔棋。");
 };
 get("pass").onclick = () => {
-  if (review || (opponent.value === "bot" && game.turn === 2)) return;
+  if (review || (opponent === "bot" && game.turn === 2)) return;
   move(null);
 };
 function seek(v: number, animate = false) {
@@ -505,6 +502,7 @@ async function loadRecord() {
       kifu = parsed;
       game = gameFromKifu(parsed);
       cursor = 0;
+      delete games.dataset.imported;
       get("game-meta").textContent =
         `${record.n} 路 · ${record.event} · ${parsed.root.DT?.[0] || ""} · ${parsed.root.RE?.[0] || ""}`;
       get<HTMLAnchorElement>("source").href =
@@ -628,6 +626,7 @@ get<HTMLInputElement>("import").onchange = async (event) => {
       game = gameFromKifu(parsed);
       cursor = 0;
       timeline.max = String(parsed.moves.length);
+      games.dataset.imported = file.name;
       get("game-meta").textContent = file.name;
       get("source").hidden = true;
       get("record-credit").textContent = "用户导入棋谱 · 回放采用主线。";
@@ -661,8 +660,7 @@ try {
   if (restored) {
     game = restored.game;
     savedGame = game;
-    opponent.value = restored.opponent;
-    size.value = String(game.n);
+    opponent = restored.opponent;
   }
 } catch {
   msg("旧存档无法恢复，已准备空盘。");
@@ -687,4 +685,11 @@ if (import.meta.hot)
     stoneSound.destroy();
   });
 
-setupInterface();
+setupInterface(id=>{
+  if (review) {flushSeek();stop();}
+  if (teacher.active) teacher.pauseForMarks();
+  prepare(id);
+});
+setupMenuPickers();
+get("menu-course-jump-button").addEventListener("click",()=>teacher.pauseForMarks(),true);
+get("menu-games-button").addEventListener("click",stop);

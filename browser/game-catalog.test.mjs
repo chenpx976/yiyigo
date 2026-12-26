@@ -1,3 +1,4 @@
+import { choose } from "./menu.mjs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
@@ -12,7 +13,7 @@ test('replay catalog switches 9/13/19 boards', {timeout:120000}, async t => {
  await page.waitForFunction(()=>document.querySelector('#timeline').max==='175');
  assert.equal(await page.locator('#games option').count(),16);
  for(const [id,n,count] of [['3',9,43],['9',13,128],['14',19,180]]) {
-  await page.selectOption('#games',id);await page.waitForFunction(count=>document.querySelector('#timeline').max===String(count),count);
+  await choose(page,"games",id);await page.waitForFunction(count=>document.querySelector('#timeline').max===String(count),count);
   assert.match(await page.locator('#game-meta').textContent(),new RegExp(`${n} 路`));
   assert.equal(await page.locator('#record-license').isVisible(),false);
   await page.locator('#timeline').fill(String(count));await page.locator('#timeline').dispatchEvent('input');
@@ -20,7 +21,7 @@ test('replay catalog switches 9/13/19 boards', {timeout:120000}, async t => {
   await page.screenshot({path:`artifacts/catalog-main-${n}.png`,fullPage:true});
   await page.locator('#timeline').fill('0');await page.locator('#timeline').dispatchEvent('input');
  }
- await page.selectOption('#games','0');await page.waitForFunction(()=>document.querySelector('#timeline').max==='175');await page.click('[data-dialog="record-dialog"]');assert.equal(await page.locator('#record-license').isVisible(),true);await page.keyboard.press('Escape');
+ await choose(page,"games",'0');await page.waitForFunction(()=>document.querySelector('#timeline').max==='175');await page.click('[data-dialog="record-dialog"]');assert.equal(await page.locator('#record-license').isVisible(),true);await page.keyboard.press('Escape');
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'artifacts/catalog-pixi-mobile.png',fullPage:true});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile must not overflow');
  assert.deepEqual(errors,[]);

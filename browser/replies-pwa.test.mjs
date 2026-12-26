@@ -1,3 +1,4 @@
+import { choose } from "./menu.mjs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -37,7 +38,7 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  await page.goto(url);await page.waitForSelector('#board[data-stone-count]');
  await page.waitForFunction(()=>navigator.serviceWorker.controller);
  await page.waitForFunction(()=>document.querySelector('#pwa-status').textContent.includes('离线资源已准备好'));
- await page.click('.header-tools [data-dialog="settings-dialog"]');
+ await page.click('.header-tools [data-dialog="settings-dialog"]');await page.click("[data-section=general]");
  assert.match(await page.locator('#app-version').textContent(),/^\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}:\d{2}$/);
  await page.click('#pwa-check');
  await page.waitForFunction(()=>document.querySelector('#pwa-update-status').textContent.includes('最新版本'));
@@ -85,7 +86,7 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  await page.click('#review-tab');await page.waitForFunction(()=>!document.querySelector('#next').disabled);await page.click('#play-tab');
  // Reload with the network really unavailable: code, Pixi, teaching and Worker must work.
  await context.setOffline(true);await page.reload();await page.waitForSelector('#board[data-stone-count="2"]');
- await page.click('[data-dialog="settings-dialog"]');await page.selectOption('#opponent','bot');
+ await page.click("[data-dialog=new-dialog]");await page.check("[name=opponent][value=bot]");
  page.once('dialog',dialog=>dialog.accept());await page.click('#new');
  await page.locator('.intersection').nth(0).click();await page.waitForSelector('#board[data-stone-count="2"]');
  await page.click('[data-dialog="insight-dialog"]');await page.click('[data-eye-lesson="2"]');await page.click('#lesson-line-start');
@@ -93,11 +94,11 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(350);
  await page.screenshot({path:'artifacts/eyes-replies-mobile.png',fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.click('#eye-lesson-exit');await page.click('#review-tab');await page.waitForFunction(()=>!document.querySelector('#next').disabled);
- await page.selectOption('#games','1');
+ await choose(page,"games",'1');
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('尚未离线保存'));
  await page.click('#play-tab');
  await context.setOffline(false);
- await page.click('[data-dialog="settings-dialog"]');
+ await page.click('[data-dialog="settings-dialog"]');await page.click("[data-section=general]");
  await page.evaluate(()=>{
   const event=new Event('beforeinstallprompt',{cancelable:true});
   event.prompt=async()=>{window.installPromptCalled=true;};event.userChoice=Promise.resolve({outcome:'dismissed'});window.dispatchEvent(event);
@@ -116,7 +117,7 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  });
  const oldTab=await context.newPage();await oldTab.goto(url);await oldTab.waitForSelector('#board[data-stone-count="2"]');
  await oldTab.evaluate(()=>window.oldTabMarker='still playing');
- revision=1;await page.click('[data-dialog="settings-dialog"]');await page.click('#pwa-check');
+ revision=1;await page.click('[data-dialog="settings-dialog"]');await page.click("[data-section=general]");await page.click('#pwa-check');
  await page.waitForSelector('#pwa-update:not([hidden])');
  await page.waitForFunction(()=>!document.querySelector('#pwa-check').disabled);
  assert.match(await page.locator('#pwa-update-status').textContent(),/新版本已准备好/);
@@ -124,7 +125,7 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  page.once('dialog',dialog=>dialog.dismiss());await page.click('#pwa-update');assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'2');
  // Updating from a lesson must save the original free game, and must stop if saving fails.
  await page.keyboard.press('Escape');await page.click('[data-dialog="insight-dialog"]');await page.click('[data-eye-lesson="2"]');
- await page.click('[data-dialog="settings-dialog"]');
+ await page.click('[data-dialog="settings-dialog"]');await page.click("[data-section=general]");
  await page.evaluate(()=>{window.originalStorageWrite=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError');};});
  page.once('dialog',dialog=>dialog.accept());await page.click('#pwa-update');
  await page.waitForFunction(()=>document.querySelector('#pwa-status').textContent.includes('已取消更新'));
@@ -141,7 +142,7 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  await page.reload();await page.waitForSelector('#board[data-stone-count="2"]');
  await oldTab.close();await context.setOffline(false);
  revision=2;await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update();});
- await page.click('[data-dialog="settings-dialog"]');await page.waitForSelector('#pwa-update:not([hidden])');
+ if(!await page.locator('#settings-dialog').isVisible())await page.click('[data-dialog="settings-dialog"]');await page.click("[data-section=general]");await page.waitForSelector('#pwa-update:not([hidden])');
  page.once('dialog',dialog=>dialog.accept());await Promise.all([page.waitForEvent('load'),page.click('#pwa-update')]);
  await page.waitForSelector('#board[data-stone-count="2"]');
  const finalKeys=await page.evaluate(()=>caches.keys());

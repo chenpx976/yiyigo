@@ -1,3 +1,4 @@
+import { choose } from "./menu.mjs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
@@ -11,10 +12,10 @@ test('board-first layout, dialogs, focus mode and mobile controls', {timeout:900
  await page.click('#undo');await page.waitForFunction(()=>document.querySelector('#board').dataset.stoneCount==='0');
  const fits=()=>page.evaluate(()=>{const b=document.querySelector('.control-dock').getBoundingClientRect();return b.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth;});assert.ok(await fits());
  await page.screenshot({path:'artifacts/layout-desktop.png',fullPage:true});
- await page.getByRole('button',{name:'设置',exact:true}).click();await page.selectOption('#size','13');await page.click('#new');assert.equal(await page.locator('dialog[open]').count(),0);await page.waitForFunction(()=>document.querySelectorAll('.intersection').length===169);
+ await page.click('[data-dialog=new-dialog]');await page.check('[name=size][value="13"]');await page.click('#new');assert.equal(await page.locator('dialog[open]').count(),0);await page.waitForFunction(()=>document.querySelectorAll('.intersection').length===169);
  await page.click('[data-dialog="insight-dialog"]');assert.ok(await page.locator('#insight-dialog').isVisible());await page.keyboard.press('Escape');assert.ok(await page.locator('[data-dialog="insight-dialog"]').evaluate(e=>e===document.activeElement));
  await page.click('#focus-toggle');assert.equal(await page.locator('#focus-toggle').getAttribute('aria-pressed'),'true');await page.click('#focus-toggle');
- await page.click('#review-tab');await page.waitForFunction(()=>document.querySelector('#timeline').max==='175');await page.selectOption('#games','9');await page.waitForFunction(()=>document.querySelector('#timeline').max==='128');await page.locator('#timeline').fill('80');await page.locator('#timeline').dispatchEvent('input');
+ await page.click('#review-tab');await page.waitForFunction(()=>document.querySelector('#timeline').max==='175');await choose(page,"games",'9');await page.waitForFunction(()=>document.querySelector('#timeline').max==='128');await page.locator('#timeline').fill('80');await page.locator('#timeline').dispatchEvent('input');
  await page.screenshot({path:'artifacts/layout-review.png',fullPage:true});
  await page.click('[data-dialog="record-dialog"]');assert.ok(await page.locator('#source').isVisible());await page.screenshot({path:'artifacts/layout-record-dialog.png'});await page.keyboard.press('Escape');
  for(const [width,height] of [[390,844],[360,740],[768,1024]]){await page.setViewportSize({width,height});assert.ok(await fits(),`${width} review controls fit`);await page.screenshot({path:`artifacts/layout-${width}-review.png`,fullPage:true});await page.click('#play-tab');assert.ok(await fits(),`${width} play controls fit`);await page.screenshot({path:`artifacts/layout-${width}-play.png`,fullPage:true});await page.click('#review-tab');}

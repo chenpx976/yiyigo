@@ -1,3 +1,4 @@
+import type { Profile } from "./preferences";
 import {
   Narrator,
   chineseVoice,
@@ -54,6 +55,7 @@ interface Context {
   worker: () => Worker;
   release: (worker: Worker) => void;
   komi: () => number;
+  profile: () => Profile;
   record: () =>
     | { moves: RecordMove[]; cursor: number; playing: boolean }
     | undefined;
@@ -64,7 +66,6 @@ export class CoachPanel {
   private selected = -1;
   private cues = new CoachCues();
   private panel = el("coach");
-  private level = el("coach-level") as HTMLSelectElement;
   private engine = "本机讲解";
   private query = el("coach-query") as HTMLInputElement;
   private pending?: Worker;
@@ -74,7 +75,7 @@ export class CoachPanel {
   // Key it by the actual move, never by a reusable turn number.
   private replies = new WeakMap<
     HistoryEntry,
-    { engine: string; response?: Recommendation; level: string }
+    { engine: string; response?: Recommendation; profile: Profile }
   >();
   private bot = false;
   private busy = false;
@@ -375,7 +376,7 @@ export class CoachPanel {
       this.replies.set(last, {
         engine,
         response: reply,
-        level: this.level.value,
+        profile: this.ctx.profile(),
       });
     this.engine = this.currentReply()?.engine ?? "本机讲解";
     this.disabled = disabled;
@@ -416,7 +417,7 @@ export class CoachPanel {
   private currentReply() {
     const last = this.game.history.at(-1);
     const value = last && this.bot ? this.replies.get(last) : undefined;
-    return value?.level === this.level.value ? value : undefined;
+    return value?.profile === this.ctx.profile() ? value : undefined;
   }
   private last() {
     const g = this.game;
@@ -541,6 +542,7 @@ export class CoachPanel {
         "正在为" + side(g.turn) + "棋找下一手，首次使用需加载本机模型…",
         "本机分析",
       );
+    const profile = this.ctx.profile();
     const played = compare
       ? this.game.history[g.history.length].move
       : undefined;
@@ -553,23 +555,26 @@ export class CoachPanel {
         return;
       }
       this.note(
-        "暂时无法分析。可以先点「谁有危险」数气，或切换到入门模式再试。",
+        "暂时无法分析。可以先点「谁有危险」数气，或切换到启蒙模式再试。",
       );
     };
     try {
       const w = (this.pending = this.ctx.worker());
-      this.alarm = setTimeout(fallback, 30000);
+      this.alarm = setTimeout(
+        fallback,
+        profile.level === "b15" ? 70000 : 30000,
+      );
       w.onerror = () => {
         if (this.pending === w) fallback();
       };
       w.onmessage = ({ data }: MessageEvent<Advice & { error?: string }>) => {
         if (this.pending !== w) return;
-        reportEngineError(data.error || data.warning);
+        reportEngineError(data.error || data.warning, profile.level);
         if (data.error) return fallback();
         this.pending = undefined;
         this.ctx.release(w);
         const { move, reply, engine, lead, win } = data;
-        const name = engineLabel(engine, this.level.value);
+        const name = engineLabel(engine, profile.level);
         const title =
           (recordText ? recordText + "\n小弈建议 · " : "") +
           side(g.turn) +
@@ -635,7 +640,7 @@ export class CoachPanel {
           else if (!recordText) this.action("形势估计", estimatePosition);
         } else if (showEstimate)
           this.cues.show({
-            text: text + "入门规则不估算胜率，请在设置中选择 KataGo。",
+            text: text + "启蒙规则不估算胜率，请在设置中选择 KataGo。",
             game: g,
             suggestion,
           });
@@ -643,7 +648,7 @@ export class CoachPanel {
       w.postMessage({
         id: 0,
         played,
-        level: this.level.value,
+        ...profile,
         base: new URL(import.meta.env.BASE_URL, document.baseURI).href,
         position: g,
         komi: this.ctx.komi(),

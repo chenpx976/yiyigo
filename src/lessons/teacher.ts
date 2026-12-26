@@ -227,6 +227,7 @@ export class Teacher {
     };
     countdown();
     this.timer = window.setInterval(() => {
+      if (document.querySelector("dialog.menu-picker[open], #settings-dialog[open]")) return;
       if (document.hidden || list.open) {
         this.stopAdvance();
         return;

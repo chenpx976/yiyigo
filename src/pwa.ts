@@ -15,8 +15,8 @@ export function setupPwa(saveBeforeUpdate:()=>boolean){
   }).format(new Date(import.meta.env.VITE_APP_BUILD)).replaceAll('-','.');
   document.getElementById('app-version')!.textContent=`${version}${import.meta.env.DEV?' · 开发版':''}`;
   const showUpdate=()=>{
-    update.hidden=!registration?.waiting;
-    if(registration?.waiting)updateStatus.textContent='新版本已准备好，点击“更新并重新打开”应用更新。';
+    update.hidden=!(registration?.active && registration.waiting);
+    if(!update.hidden)updateStatus.textContent='新版本已准备好，点击“更新并重新打开”应用更新。';
   };
   check.onclick=async()=>{
     if(!registration)return;

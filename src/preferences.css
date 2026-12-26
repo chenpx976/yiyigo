@@ -1,0 +1,261 @@
+dialog.preferences {
+  --gold: #f1d69c;
+  --edge: #ffffff22;
+  width: min(480px, 96vw);
+  max-width: 100vw;
+  max-height: 92dvh;
+  padding: 0 22px 20px;
+  background: linear-gradient(165deg, #1c3931, #102823 65%);
+  border: 1px solid var(--edge);
+  overscroll-behavior: contain;
+  color: #edf1e8;
+}
+.preferences::backdrop {
+  background: #031611b8;
+  backdrop-filter: blur(5px);
+}
+.pref-head,
+.pref-foot {
+  position: sticky;
+  z-index: 2;
+  background: #1b382f;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pref-head {
+  top: 0;
+  padding: 14px 0 10px;
+  box-shadow: 0 1px var(--edge);
+}
+.pref-head h2 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: 1px;
+  font-size: 21px;
+}
+.pref-head button {
+  padding: 6px 12px;
+  color: var(--gold);
+  border: 0;
+  background: none;
+}
+.pref-foot {
+  bottom: 0;
+  background: #112923;
+  margin-top: 16px;
+  padding: 12px 0;
+  gap: 10px;
+  border-top: 1px solid var(--edge);
+}
+.pref-foot .primary {
+  width: auto;
+  flex: none;
+  margin: 0;
+  font-weight: 600;
+  min-height: 46px;
+}
+.preferences p {
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 10px 0;
+  color: #b1c9bd;
+}
+.preferences fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.preferences legend,
+.preferences h3 {
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.preferences .radio-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin: 19px 0;
+}
+.preferences .two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.radio-grid label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+  background: #0e27229c;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  font-size: 14px;
+  cursor: pointer;
+  min-height: 46px;
+  padding: 12px;
+}
+.radio-grid label:has(:checked) {
+  background: #e5c98f14;
+  border-color: #e7cc90;
+  color: var(--gold);
+}
+.radio-grid label:has(:focus-visible) {
+  outline: 2px solid #a5efd6;
+  outline-offset: 2px;
+}
+.radio-grid strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.radio-grid small {
+  color: #adc6bb;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.radio-grid input {
+  appearance: none;
+  position: absolute;
+  right: 10px;
+  top: 12px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid #ffffff55;
+  margin: 0;
+  cursor: pointer;
+}
+.radio-grid input:checked {
+  border-color: var(--gold);
+  background: radial-gradient(var(--gold) 45%, transparent 50%);
+}
+.radio-grid.boards label,
+.depth label {
+  align-items: center;
+  padding: 10px 3px;
+}
+.boards input,
+.depth input {
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+}
+.boards i {
+  --step: 12.5%;
+  height: 60px;
+  aspect-ratio: 1;
+  box-sizing: content-box;
+  background:
+    linear-gradient(#5e422eb0 1px, transparent 1px) 0 0/100% var(--step),
+    linear-gradient(90deg, #5e422eb0 1px, transparent 1px) 0 0 / var(--step)
+      100%,
+    #daba83;
+  box-shadow:
+    0 0 0 4px #daba83,
+    0 4px 9px #0004;
+  margin: 6px 0 5px;
+  border: solid #715333;
+  border-width: 0 1px 1px 0;
+}
+.boards label:nth-of-type(2) i {
+  --step: calc(100% / 12);
+}
+.boards label:nth-of-type(3) i {
+  --step: calc(100% / 18);
+}
+#settings-tabs {
+  display: flex;
+  gap: 3px;
+  border-radius: 14px;
+  background: #0c241ed9;
+  padding: 4px;
+  margin: 18px 0 12px;
+}
+#settings-tabs button {
+  flex: 1;
+  white-space: nowrap;
+  font-size: 14px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: #aec4bb;
+}
+#settings-tabs [aria-pressed="true"] {
+  background: #ddc998;
+  color: #132a23;
+  font-weight: 600;
+}
+#engine-files {
+  border: 1px solid var(--edge);
+  background: #0e2521;
+  padding: 12px;
+}
+#engine-download {
+  min-height: 42px;
+  padding: 8px 14px;
+}
+#general-settings h3 {
+  margin-top: 20px;
+}
+.pref-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  font-size: 14px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--edge);
+}
+.pref-switch input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--gold);
+}
+.preferences summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: #abc1b7;
+  padding: 14px 0;
+}
+#pref-warning {
+  color: #ffbf9c;
+}
+@media (max-width: 600px) {
+  dialog.preferences {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding: 0 16px env(safe-area-inset-bottom);
+  }
+  .pref-head {
+    padding-top: calc(9px + env(safe-area-inset-top));
+  }
+  .pref-foot {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 365px) {
+  .radio-grid label {
+    padding: 10px 8px;
+  }
+  .radio-grid strong {
+    font-size: 14px;
+  }
+  .radio-grid small {
+    font-size: 11px;
+  }
+  .radio-grid input {
+    right: 6px;
+    top: 10px;
+  }
+  .boards input,
+  .depth input {
+    inset: 0;
+  }
+}

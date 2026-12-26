@@ -1,3 +1,4 @@
+import { choose, startBot } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { readFile } from "node:fs/promises";
@@ -112,8 +113,10 @@ test("replay keyboard shortcuts step and toggle without stealing control keys", 
 async function exportRecord(page) {
   const pending = page.waitForEvent("download");
   await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.click("[data-section=general]");
   await page.locator("#export").click();
   await page.keyboard.press("Escape");
+  await page.waitForURL(url=>!url.hash.endsWith("/settings"));
   const download = await pending;
   assert.equal(await download.failure(), null);
   return readFile(await download.path(), "utf8");
@@ -234,7 +237,7 @@ test("failed storage writes remain visible while play, undo and SGF export still
   await page.locator("#undo").click();
   await text(page, "#turn", "白棋落子");
   assert.match(await page.locator("#status").textContent(), /浏览器存储不可用/);
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.click("[data-dialog=new-dialog]");
   await page.locator("#new").click();
   await ready(page);
   assert.match(await page.locator("#status").textContent(), /浏览器存储不可用/);
@@ -346,19 +349,20 @@ test("latest file/record intent wins over stale successes and errors", { timeout
     await holdFile(page, "held-older.sgf", shortRecord);
     await upload(page, "newer.sgf");
     await text(page, "#game-meta", "newer.sgf");
+    assert.equal(await page.innerText("#menu-games-button"), "newer.sgf");
     const expected = await recordState(page);
     await releaseFile(page, "held-older.sgf", fail);
     assert.deepEqual(await recordState(page), expected, `stale file ${fail ? "failure" : "success"} overwrote newer import`);
 
     await holdFile(page, "held-before-record.sgf");
-    await page.locator("#games").selectOption("1");
+    await choose(page,"games","1");
     await page.waitForFunction(() => document.querySelector("#source").hidden === false && document.querySelector("#game-meta").textContent.includes("春兰"));
     const record = await recordState(page);
     await releaseFile(page, "held-before-record.sgf", fail);
     assert.deepEqual(await recordState(page), record, "stale import overwrote newer record selection");
 
     const oldRecord = await holdRecord(page, "lee");
-    await page.locator("#games").selectOption("2");
+    await choose(page,"games","2");
     await oldRecord.pending;
     await upload(page, "wins-over-record.sgf");
     await text(page, "#game-meta", "wins-over-record.sgf");
@@ -367,9 +371,9 @@ test("latest file/record intent wins over stale successes and errors", { timeout
     assert.deepEqual(await recordState(page), imported, "stale record overwrote newer file import");
 
     const olderSelection = await holdRecord(page, "cho");
-    await page.locator("#games").selectOption("0");
+    await choose(page,"games","0");
     await olderSelection.pending;
-    await page.locator("#games").selectOption("1");
+    await choose(page,"games","1");
     await page.waitForFunction(() => document.querySelector("#game-meta").textContent.includes("春兰"));
     const selected = await recordState(page);
     await olderSelection.release(shortRecord, fail ? 503 : 200);
@@ -387,7 +391,7 @@ test("latest file/record intent wins over stale successes and errors", { timeout
 
   await holdFile(page, "held-before-network-error.sgf", shortRecord);
   const latestFailure = await holdRecord(page, "lee");
-  await page.locator("#games").selectOption("2");
+  await choose(page,"games","2");
   await latestFailure.pending;
   await latestFailure.release("unavailable", 503);
   await page.waitForFunction(() => /读取失败/.test(document.querySelector("#status").textContent));
@@ -446,11 +450,9 @@ test("real Worker module load failure falls back to playable and persisted human
     aborted.add(route.request().url());
     await route.abort("failed");
   });
-  await page.getByRole("button", { name: "设置", exact: true }).click();
-  await page.locator("#opponent").selectOption("bot");
-  await page.keyboard.press("Escape");
+  await startBot(page);
   await page.locator("#board .intersection").nth(40).click();
-  await page.waitForFunction(() => document.querySelector("#opponent").value === "human");
+  await page.waitForFunction(() => document.querySelector("#play-panel").dataset.opponent === "human");
   assert.equal(aborted.size, 1, "the real worker module network request must have failed");
   await text(page, "#status", "浏览器未能启动陪练，已切换双人。");
   await ready(page, 1);
@@ -460,7 +462,7 @@ test("real Worker module load failure falls back to playable and persisted human
   await stone(page, 41, "白棋");
   await page.reload({ waitUntil: "domcontentloaded" });
   await ready(page, 2);
-  assert.equal(await page.locator("#opponent").inputValue(), "human");
+  assert.equal(await page.locator("#play-panel").getAttribute("data-opponent"), "human");
   await text(page, "#turn", "黑棋落子");
 });
 
@@ -468,16 +470,14 @@ test("real Worker moves once, and delayed computed replies cannot mutate a new g
   const page = await session(t, { init: workerTiming });
   page.on("dialog", dialog => dialog.accept());
   await ready(page);
-  await page.getByRole("button", { name: "设置", exact: true }).click();
-  await page.locator("#opponent").selectOption("bot");
-  await page.keyboard.press("Escape");
+  await startBot(page);
   const worker = page.waitForEvent("worker");
   await page.locator("#board .intersection").nth(40).click();
   assert.match((await worker).url(), /bot\.worker/);
   await computedReply(page);
   await page.reload({ waitUntil: "domcontentloaded" });
   await ready(page, 1);
-  assert.equal(await page.locator("#opponent").inputValue(), "bot");
+  assert.equal(await page.locator("#play-panel").getAttribute("data-opponent"), "bot");
   await computedReply(page);
   await releaseReply(page);
   await ready(page, 2);
@@ -486,16 +486,16 @@ test("real Worker moves once, and delayed computed replies cannot mutate a new g
   const completed = await exportRecord(page);
   await page.reload({ waitUntil: "domcontentloaded" });
   await ready(page, 2);
-  assert.equal(await page.locator("#opponent").inputValue(), "bot");
+  assert.equal(await page.locator("#play-panel").getAttribute("data-opponent"), "bot");
   assert.equal(await exportRecord(page), completed);
   await text(page, "#turn", "黑棋落子");
 
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.click("[data-dialog=new-dialog]");
   await page.locator("#new").click();
   await ready(page);
   await page.locator("#board .intersection").nth(40).click();
   await computedReply(page);
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.click("[data-dialog=new-dialog]");
   await page.locator("#new").click();
   await ready(page);
   const fresh = await exportRecord(page);
@@ -533,9 +533,7 @@ test("built subpath loads local SGFs and its real bundled Worker", { timeout: 90
   await ready(page); await review(page);
   assert.ok(Number(await page.locator("#timeline").getAttribute("max")) > 100);
   await page.locator("#play-tab").click();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
-  await page.locator("#opponent").selectOption("bot");
-  await page.keyboard.press("Escape");
+  await startBot(page);
   const worker = page.waitForEvent("worker");
   await page.locator("#board .intersection").nth(40).click();
   assert.ok((await worker).url().startsWith(`${url}assets/`));
