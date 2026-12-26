@@ -1,6 +1,6 @@
 /* Generated at build time. No CDN or external requests are cached. */
-const VERSION = "22501be77a680d52";
-const FILES = ["assets/CanvasPool-CKS4Uce1.js","assets/CanvasRenderer-BynrBqYI.js","assets/CanvasRenderer-Z0t2aJqe.js","assets/RenderTargetSystem-Bh6OvD12.js","assets/WebGLRenderer-CIOW0Zdz.js","assets/WebGLRenderer-Dq-WVgUH.js","assets/WebGPURenderer-CWMKvJtO.js","assets/WebGPURenderer-vGJASFem.js","assets/bot.worker-CUE75bRE.js","assets/browserAll-D5PjyL29.js","assets/canvasUtils-CQKG2nea.js","assets/getTexelRangeRects-CEXaGoQH.js","assets/getTextureBatchBindGroup-DpA_MlHY.js","assets/index-B_Batvl6.css","assets/index-CInhm98V.js","assets/init-DVKz1VSS.js","assets/init-xQkMRtoW.js","assets/webworkerAll-CKNPRZxN.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","index.html","manifest.webmanifest"];
+const VERSION = "cb736c231154683b";
+const FILES = ["assets/CanvasPool-CKS4Uce1.js","assets/CanvasRenderer-BynrBqYI.js","assets/CanvasRenderer-Z0t2aJqe.js","assets/RenderTargetSystem-Bh6OvD12.js","assets/WebGLRenderer-CIOW0Zdz.js","assets/WebGLRenderer-Dq-WVgUH.js","assets/WebGPURenderer-CWMKvJtO.js","assets/WebGPURenderer-vGJASFem.js","assets/bot.worker-BeMgq33B.js","assets/browserAll-D5PjyL29.js","assets/canvasUtils-CQKG2nea.js","assets/getTexelRangeRects-CEXaGoQH.js","assets/getTextureBatchBindGroup-DpA_MlHY.js","assets/index-Z8MVVoWF.js","assets/index-bfnijyOx.css","assets/init-DVKz1VSS.js","assets/init-xQkMRtoW.js","assets/webworkerAll-CKNPRZxN.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","index.html","manifest.webmanifest"];
 const PREFIX = `yiyigo:${self.registration.scope}:`;
 const SHELL = PREFIX + VERSION;
 const ENGINE = PREFIX + 'engine-v1';
@@ -28,7 +28,7 @@ self.addEventListener('fetch', event => {
   const relative=url.pathname.slice(scope.pathname.length);
   if(request.mode==='navigate'&&(relative===''||relative==='index.html')){
     event.respondWith(caches.open(SHELL).then(cache=>cache.match(absolute('index.html'))).then(cached=>cached||fetch(request)));
-  }else if(/^(ai\/g170-b(6|10)-v1\.onnx|assets\/ort-wasm-[^/]+\.(wasm|mjs))$/.test(relative)){
+  }else if(/^(ai\/g170-b(6|10|15|20)-v2\.onnx|assets\/ort-wasm-[^/]+\.(wasm|mjs))$/.test(relative)){
     event.respondWith((async()=>{
       if(request.cache==="reload")return fetch(request);
       let cache;
