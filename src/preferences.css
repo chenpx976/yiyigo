@@ -259,3 +259,26 @@ dialog.preferences {
     inset: 0;
   }
 }
+
+.feature-options {
+  display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:10px 0;
+}
+.feature-options label {
+  min-height:44px;display:flex;align-items:center;justify-content:center;gap:5px;
+  background:#081e193b;border:1px solid #ffffff24;border-radius:10px;
+  font-size:13px;color:#c1cfc7;cursor:pointer;white-space:nowrap;
+}
+.feature-options input {margin:0;width:16px;height:16px;accent-color:#97e2c5;flex:none}
+.feature-options label:has(:checked) {border-color:#87dbb456;background:#97e2c511;color:#c1f4df}
+#engine-popover {width:min(380px,calc(100vw - 24px));max-height:86dvh;padding:12px 14px 16px}
+#engine-popover small {color:#adc2b6;line-height:1.5;display:block;font-size:12px}
+#engine-metrics {margin:12px 0}
+.metric-values {display:grid;grid-template-columns:1.25fr 1fr 1fr;background:#0b2823;border-radius:10px;padding:12px 0;margin-bottom:6px;color:#bacec3;font-size:12px;text-align:center}
+.metric-values span+span {border-left:1px solid #ffffff1f}
+.metric-values b {display:block;color:#f4dbab;font-size:16px;font-variant-numeric:tabular-nums;margin-top:5px}
+#metric-log summary {cursor:pointer;padding:10px 0;min-height:38px;color:#99dfc7;font-size:14px}
+#metric-log p {white-space:pre-line;font-size:13px;line-height:1.6;border-top:1px solid #ffffff20;margin:0;padding:7px 0}
+@media(max-width:360px) {
+ .feature-options label {gap:3px;font-size:12px}
+ .feature-options input {width:14px;height:14px}
+}

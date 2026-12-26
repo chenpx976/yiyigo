@@ -156,8 +156,35 @@ async function recommend(
   depth?: Depth,
   bot = false,
 ): Promise<Advice> {
-  if (level === "local") return { move: chooseMove(game), engine: level };
-  if (level === "rave") return rave(game, depth, komi);
+  let loadMs = 0;
+  const measure = (
+    result: Advice,
+    start: number,
+    reused = false,
+    actualDepth = depth ?? "standard",
+  ): Advice => ({
+    ...result,
+    timing: {
+      thinkMs: performance.now() - start,
+      loadMs,
+      size: game.n,
+      depth: actualDepth,
+      reused,
+    },
+  });
+  const local = (fallback: boolean) => {
+    const start = performance.now();
+    const mode = fallback ? "quick" : (depth ?? "standard");
+    return measure(
+      level === "local"
+        ? { move: chooseMove(game), engine: level }
+        : rave(game, mode, komi),
+      start,
+      false,
+      mode,
+    );
+  };
+  if (level === "local" || level === "rave") return local(false);
   const models = networks[level];
   const deadline =
     performance.now() +
@@ -169,11 +196,15 @@ async function recommend(
     try {
       for (;;) {
         const remaining = Math.floor(deadline - performance.now()) - reserve;
+        const reused = cached?.model === model;
+        const loadStart = performance.now();
         const { session, backend } = await load(
           model,
           base,
           Math.max(0, Math.min(limit, remaining)),
-        );
+        ).finally(() => {
+          loadMs += performance.now() - loadStart;
+        });
         initialized = true;
         ort.env.wasm.wasmBinary = undefined;
         const run = (games: Go[]) => evaluate(session, games, komi);
@@ -182,6 +213,7 @@ async function recommend(
             size: backend === "WebGPU" ? (game.n === 19 ? 4 : 8) : 2,
             run,
           };
+          const start = performance.now();
           const result = await search(
             game,
             async (g) => (await run([g]))[0],
@@ -193,7 +225,7 @@ async function recommend(
             bot,
           );
           return {
-            ...result,
+            ...measure(result, start, reused),
             backend,
             backendNote:
               backend === "WASM"
@@ -218,7 +250,7 @@ async function recommend(
       if (e instanceof CoreError) break;
     }
   }
-  return { ...rave(game, "quick", komi), warning: errors.join("\n") };
+  return { ...local(true), warning: errors.join("\n") };
 }
 
 interface Request {

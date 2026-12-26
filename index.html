@@ -67,6 +67,13 @@
 <section id="engine-popover" popover aria-label="引擎运行详情">
   <header><strong>引擎运行详情</strong><button popovertarget="engine-popover" popovertargetaction="hide">关闭</button></header>
   <p id="engine-detail"></p>
+  <section id="engine-metrics" hidden>
+    <div class="metric-values"><span>思考耗时<b></b></span><span>搜索次数<b></b></span><span>次 / 秒<b></b></span></div>
+    <small id="metric-info"></small>
+  </section>
+  <div id="quick-features" class="feature-options"></div>
+  <details id="metric-log" hidden><summary>最近计算 · 本次打开</summary><div></div></details>
+  <small id="metric-note"></small>
 </section>
 <dialog id="course-list" aria-labelledby="course-list-title">
 <div class="dialog-head"><h2 id="course-list-title">选择课程</h2><button data-close autofocus aria-label="关闭课程目录">✕</button></div>
@@ -98,6 +105,7 @@
  </div>
  <div id="ai-settings">
   <p id="scope-help"></p>
+  <div class="feature-options" id="setting-features"></div>
   <fieldset id="engine-options"><div id="profile-options"></div></fieldset>
   <section id="engine-files" aria-label="引擎下载">
    <button id="engine-download" type="button">下载引擎</button>

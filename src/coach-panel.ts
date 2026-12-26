@@ -1,6 +1,6 @@
 import { engineStatus } from "./engine-status";
 import { territoryLesson, TerritoryView } from "./territory";
-import type { Profile } from "./preferences";
+import type { Profile, Features } from "./preferences";
 import {
   Narrator,
   chineseVoice,
@@ -65,6 +65,7 @@ interface Context {
   release: (worker: Worker) => void;
   komi: () => number;
   profile: () => Profile;
+  features: () => Features;
   record: () =>
     | { moves: RecordMove[]; cursor: number; intro: string; playing: boolean }
     | undefined;
@@ -80,7 +81,46 @@ export class CoachPanel {
     map: NonNullable<Advice["territory"]>;
     changed: Set<number>;
   };
+  private repaintAnalysis?: () => void;
+  refreshFeatures() {
+    el("coach-hint").hidden = !this.ctx.features().hints;
+    if (
+      this.panel.hidden ||
+      this.pending ||
+      this.analyzingRecord ||
+      this.disabled
+    )
+      return;
+    if (this.repaintAnalysis) this.repaintAnalysis();
+    else this.defaultNote();
+  }
+  private estimate(g: Go, data?: Advice) {
+    if (
+      !this.ctx.features().win ||
+      data?.win === undefined ||
+      data.lead === undefined
+    )
+      return "";
+    const lead = data.lead;
+    return (
+      "\n" +
+      side(g.turn) +
+      "棋胜率约 " +
+      Math.round(data.win * 100) +
+      "%，预计" +
+      (Math.abs(lead) < 0.1
+        ? "双方接近"
+        : (lead > 0 ? "领先" : "落后") + Math.abs(lead).toFixed(1) + " 目") +
+      "。"
+    );
+  }
+  private area(g: Go, data?: Advice) {
+    if (!this.ctx.features().territory || !data?.territory) return "";
+    const lesson = territoryLesson(g, data.territory);
+    return lesson.changed.size ? "\n" + lesson.text : "";
+  }
   private offerTerritory(analysis: Advice | undefined) {
+    if (!this.ctx.features().territory) return;
     const map = analysis?.territory;
     if (!map) return;
     const { text, changed, split } = territoryLesson(this.game, map);
@@ -426,6 +466,7 @@ export class CoachPanel {
   }
 
   private clear() {
+    this.repaintAnalysis = undefined;
     this.territory.clear();
     this.mapCue = undefined;
     el("coach-ask").setAttribute("aria-expanded", "false");
@@ -519,6 +560,7 @@ export class CoachPanel {
       replyForMove?.analysis,
     );
     this.disabled = disabled;
+    el("coach-hint").hidden = !this.ctx.features().hints;
     el("ask-coach").hidden = disabled;
     el("ask-coach").textContent = this.ctx.record() ? "AI 讲解" : "问小弈";
     if (disabled) this.close();
@@ -588,13 +630,11 @@ export class CoachPanel {
       : observation(g);
     if (stage === "ask") {
       const analysis = this.currentReply()?.analysis;
-      const change =
-        analysis?.territory && territoryLesson(g, analysis.territory);
       this.note(
         context +
-          (change?.changed.size ? "\n" + change.text : "") +
-          "\n" +
-          prompt,
+          this.area(g, analysis) +
+          this.estimate(g, analysis) +
+          (this.ctx.features().hints ? "\n" + prompt : ""),
         this.engine,
         undefined,
         true,
@@ -632,6 +672,7 @@ export class CoachPanel {
     this.panel.dataset.question = stage;
     if (stage === "try") this.action("取消试走", () => this.question());
     else this.action("我来试试", () => this.question("try"));
+    if (!this.ctx.features().hints) return;
     if (stage === "hint") this.action("看推荐点", () => this.analyze(g));
     else this.action("给点提示", () => this.question("hint"));
     this.action("看演示", () => {
@@ -687,12 +728,19 @@ export class CoachPanel {
     const response = this.currentReply()?.response;
     const { text, plan, context } = turnLesson(g, this.bot, response?.moves[0]);
     const analysis = this.currentReply()?.analysis;
-    const area = analysis?.territory && territoryLesson(g, analysis.territory);
-    const lesson = area?.changed.size
-      ? context + "\n" + area.text + text.slice(context.length)
-      : text;
-    this.note(lesson, this.engine, recommendation(plan.point, response));
+    const hints = this.ctx.features().hints;
+    const lesson =
+      context +
+      this.area(g, analysis) +
+      this.estimate(g, analysis) +
+      (hints ? text.slice(context.length) : "");
+    this.note(
+      lesson,
+      this.engine,
+      hints ? recommendation(plan.point, response) : undefined,
+    );
     this.offerTerritory(analysis);
+    if (!hints) return;
     const point = plan.point,
       threat = plan.threat;
     if (point !== undefined)
@@ -746,7 +794,8 @@ export class CoachPanel {
           game: this.game,
         });
       });
-    this.action("看推荐点", () => this.analyze(this.game));
+    if (this.ctx.features().hints)
+      this.action("看推荐点", () => this.analyze(this.game));
   }
   private recordLesson() {
     const record = this.ctx.record();
@@ -792,7 +841,7 @@ export class CoachPanel {
           this.demo(this.game, line, "棋谱实战", "实战后续", 1);
         });
     }
-    if (cursor)
+    if (cursor && this.ctx.features().hints)
       this.action("分析这手", () =>
         this.analyze(beforeMove(this.game, cursor - 1), true),
       );
@@ -806,6 +855,10 @@ export class CoachPanel {
   ) {
     if (g.ended) return this.report();
     if (this.busy) return this.note("等小弈落子后，再看下一手。");
+    if (showEstimate && !this.ctx.features().win)
+      return this.note("胜率目差已关闭。点引擎状态可以开启。");
+    if (!recordText && !showEstimate && !this.ctx.features().hints)
+      return this.note("落子提示已关闭。点引擎状态可以开启。");
     if (!recordText)
       this.note(
         "正在为" + side(g.turn) + "棋找下一手，首次使用需加载本机模型…",
@@ -850,81 +903,96 @@ export class CoachPanel {
         this.pending = undefined;
         if (data.warning && data.engine === "rave") w.terminate();
         else this.ctx.release(w);
-        const { move, reply, engine, lead, win } = data;
-        const name = engineLabel(engine, profile.level);
-        const change = data.territory && territoryLesson(g, data.territory);
-        const area = change?.changed.size ? " " + change.text : "";
-        const title =
-          (recordText ? recordText + area + "\n小弈建议 · " : area) +
-          side(g.turn) +
-          (move === null ? "棋可考虑" : "棋可试 " + coord(move, g.n) + "。");
-        const actual = played == null ? "停一手" : coord(played, g.n);
-        const diff = data.difference;
-        const context = !compare
-          ? ""
-          : move === played
-            ? "实战和小弈选了同一手。"
-            : played === null
-              ? "实战停了一手。"
-              : "实战下在" + actual + "。";
-        const estimate =
-          diff === undefined
+        const render = () => {
+          const { hints, win: showWin } = this.ctx.features();
+          const { move, reply, engine, lead, win } = data;
+          const name = engineLabel(engine, profile.level);
+          const area = this.area(g, data);
+          const outlook = this.estimate(g, data);
+          const title =
+            (recordText
+              ? [recordText, area.trim(), outlook.trim()]
+                  .filter(Boolean)
+                  .join(" ") + "\n小弈建议 · "
+              : area) +
+            side(g.turn) +
+            (move === null ? "棋可考虑" : "棋可试 " + coord(move, g.n) + "。");
+          const actual = played == null ? "停一手" : coord(played, g.n);
+          const diff = showWin ? data.difference : undefined;
+          const context = !compare
             ? ""
-            : Math.abs(diff) < 1
-              ? "两种下法的估计目差不到 1 目。"
-              : "模型粗估，这手比实战" +
-                (diff > 0 ? "多" : "少") +
-                "约 " +
-                Math.abs(diff).toFixed(1) +
-                " 目。";
-        const text = context + title + explain(g, move) + estimate;
-        const suggestion = recommendation(move, data.suggestion);
-        const next = recordText && this.advance;
-        if (compare) this.demo(g, [], text, name, 0, suggestion);
-        else this.note(text, name, suggestion);
-        if (!compare) this.offerTerritory(data);
-        if (recordText) this.recordActions();
-        if (next) this.playRecord(next);
-        if (demonstrate && suggestion) this.read(false);
-        if (move !== null) {
-          if (!compare && !recordText) this.pin(move);
-          this.action(recordText ? "试下建议" : "试下这手", () =>
-            this.demo(
-              g,
-              reply === undefined ? [move] : [move, reply],
-              text,
-              name,
-              1,
-            ),
-          );
-        }
-        if (win !== undefined && lead !== undefined) {
-          const estimatePosition = () => {
+            : move === played
+              ? "实战和小弈选了同一手。"
+              : played === null
+                ? "实战停了一手。"
+                : "实战下在" + actual + "。";
+          const estimate =
+            diff === undefined
+              ? ""
+              : Math.abs(diff) < 1
+                ? "两种下法的估计目差不到 1 目。"
+                : "模型粗估，这手比实战" +
+                  (diff > 0 ? "多" : "少") +
+                  "约 " +
+                  Math.abs(diff).toFixed(1) +
+                  " 目。";
+          const text = hints
+            ? context + title + explain(g, move) + estimate
+            : (recordText ?? commentary(g, g.history.length - 1)) +
+              area +
+              outlook;
+          const suggestion = hints
+            ? recommendation(move, data.suggestion)
+            : undefined;
+          const next = recordText && this.advance;
+          if (compare) this.demo(g, [], text, name, 0, suggestion);
+          else this.note(text, name, suggestion);
+          if (!compare) this.offerTerritory(data);
+          if (recordText) this.recordActions();
+          if (next) this.playRecord(next);
+          if (demonstrate && suggestion) this.read(false);
+          if (hints && move !== null) {
+            if (!compare && !recordText) this.pin(move);
+            this.action(recordText ? "试下建议" : "试下这手", () =>
+              this.demo(
+                g,
+                reply === undefined ? [move] : [move, reply],
+                text,
+                name,
+                1,
+              ),
+            );
+          }
+          if (hints && showWin && win !== undefined && lead !== undefined) {
+            const estimatePosition = () => {
+              this.cues.show({
+                text:
+                  text +
+                  "\n" +
+                  side(g.turn) +
+                  "棋胜率约 " +
+                  Math.round(win * 100) +
+                  "%，预计" +
+                  (lead >= 0 ? "领先" : "落后") +
+                  Math.abs(lead).toFixed(1) +
+                  " 目（贴 " +
+                  this.ctx.komi() +
+                  "）。仅供参考，盘面明暗表示影响力。",
+                game: g,
+                suggestion,
+              });
+            };
+            if (showEstimate) estimatePosition();
+            else if (!recordText) this.action("形势估计", estimatePosition);
+          } else if (showEstimate && showWin && !outlook)
             this.cues.show({
-              text:
-                text +
-                "\n" +
-                side(g.turn) +
-                "棋胜率约 " +
-                Math.round(win * 100) +
-                "%，预计" +
-                (lead >= 0 ? "领先" : "落后") +
-                Math.abs(lead).toFixed(1) +
-                " 目（贴 " +
-                this.ctx.komi() +
-                "）。仅供参考，盘面明暗表示影响力。",
+              text: text + "当前引擎不估算胜率，请在设置中选择 KataGo。",
               game: g,
               suggestion,
             });
-          };
-          if (showEstimate) estimatePosition();
-          else if (!recordText) this.action("形势估计", estimatePosition);
-        } else if (showEstimate)
-          this.cues.show({
-            text: text + "当前引擎不估算胜率，请在设置中选择 KataGo。",
-            game: g,
-            suggestion,
-          });
+          if (!compare) this.repaintAnalysis = render;
+        };
+        render();
       };
       w.postMessage({
         id: 0,
@@ -980,7 +1048,7 @@ export class CoachPanel {
       );
     if (step > 0)
       this.action("退一步", () => this.demo(start, line, text, name, step - 1));
-    if (name === "实战回看")
+    if (name === "实战回看" && this.ctx.features().hints)
       this.action("对比小弈下法", () => this.analyze(start, true));
     this.action("回到原局", () => this.defaultNote());
   }

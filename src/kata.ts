@@ -43,6 +43,14 @@ export interface Advice {
   backendNote?: string;
   backend?: "WebGPU" | "WASM";
   visits?: number;
+  searchMs?: number;
+  timing?: {
+    thinkMs: number;
+    loadMs: number;
+    size: number;
+    depth: Depth;
+    reused: boolean;
+  };
   batchSize?: number;
   suggestion?: Recommendation;
   response?: Recommendation;
@@ -177,6 +185,7 @@ export interface Estimate {
   lead: number;
 }
 interface Edge {
+  win?: number;
   ownership?: Float32Array;
   reserved?: boolean;
   point: number | null;
@@ -249,7 +258,8 @@ export async function search(
   const root = await evaluate(game);
   const edges = expand(game, root.policy);
   const budget = budgets[engine][depth];
-  const deadline = performance.now() + budget.ms;
+  const searchStart = performance.now();
+  const deadline = searchStart + budget.ms;
   let visits = 0,
     batchSize = 0;
   while (visits < budget.visits) {
@@ -318,6 +328,7 @@ export async function search(
         const next = results[index++];
         edge.reserved = false;
         edge.lead = -next.lead;
+        edge.win = next.win;
         if (path.length === 1) edge.ownership = next.ownership;
         edge.children = expand(g, next.policy);
         value = next.win;
@@ -330,6 +341,7 @@ export async function search(
     visits += pending.length;
     if (performance.now() >= deadline) break;
   }
+  const searchMs = performance.now() - searchStart;
   const choice = best(edges);
   let difference: number | undefined;
   if (
@@ -363,6 +375,7 @@ export async function search(
   return {
     engine,
     visits,
+    searchMs,
     batchSize,
     territory,
     difference,
@@ -370,7 +383,12 @@ export async function search(
     suggestion: recommendation(edges),
     response: choice.children && recommendation(choice.children),
     reply: choice.children && best(choice.children).point,
-    win: root.win,
-    lead: root.lead,
+    // A bot reply is displayed after its move, from the next player's perspective.
+    win: bot ? choice.win : root.win,
+    lead: bot
+      ? choice.lead === undefined
+        ? undefined
+        : -choice.lead
+      : root.lead,
   };
 }

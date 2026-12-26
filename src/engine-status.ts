@@ -1,3 +1,4 @@
+import { metrics } from "./engine-metrics";
 import type { Advice, Level } from "./kata";
 import type { Profile } from "./preferences";
 
@@ -8,7 +9,13 @@ const name = (level: Level) =>
       ? "RAVE"
       : "KataGo " + level;
 
-type Result = { label: string; state: string; detail: string; tone: string };
+type Result = {
+  label: string;
+  state: string;
+  detail: string;
+  tone: string;
+  stats?: ReturnType<typeof metrics>;
+};
 
 export function engineResult(requested: Level, data: Advice): Result {
   const local = data.engine === "local" || data.engine === "rave";
@@ -54,6 +61,37 @@ export class EngineStatus {
   private turn = 0;
   private last?: Result;
   private pending = false;
+  private recorded = new WeakSet<Advice>();
+  private logs = new Map<string, NonNullable<ReturnType<typeof metrics>>[]>();
+  private renderMetrics(stats: ReturnType<typeof metrics>) {
+    const block = document.getElementById("engine-metrics")!;
+    block.hidden = !stats;
+    document.getElementById("metric-note")!.textContent = stats?.search ?? "";
+    if (stats) {
+      block
+        .querySelectorAll("b")
+        .forEach((el, i) => (el.textContent = stats.values[i]));
+      document.getElementById("metric-info")!.textContent = stats.info;
+    }
+    const log = document.getElementById("metric-log")!;
+    const rows = this.logs.get(this.scope) ?? [];
+    log.hidden = !rows.length;
+    log.querySelector("div")!.replaceChildren(
+      ...rows.map((row) => {
+        const p = document.createElement("p");
+        p.textContent =
+          row.title +
+          "\n" +
+          row.values[0] +
+          " · " +
+          row.values[1] +
+          " 次 · " +
+          row.values[2] +
+          " 次/秒";
+        return p;
+      }),
+    );
+  }
 
   sync(
     position: object,
@@ -80,6 +118,7 @@ export class EngineStatus {
   }
 
   private show(result: Result) {
+    this.renderMetrics(result.stats);
     this.buttons.forEach((b) => {
       b.hidden = !this.scope;
       b.dataset.tone = result.tone;
@@ -129,7 +168,16 @@ export class EngineStatus {
 
   done(data: Advice) {
     this.pending = false;
-    this.show((this.last = engineResult(this.profile.level, data)));
+    const stats = metrics(data, this.turn);
+    if (stats && !this.recorded.has(data)) {
+      this.recorded.add(data);
+      this.logs.set(
+        this.scope,
+        [stats, ...(this.logs.get(this.scope) ?? [])].slice(0, 12),
+      );
+    }
+    this.last = { ...engineResult(this.profile.level, data), stats };
+    this.show(this.last);
   }
 
   fail(reason: string, label: string) {

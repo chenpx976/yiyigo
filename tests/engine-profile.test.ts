@@ -44,3 +44,38 @@ test("slow devices finish the current playout when the time limit expires", asyn
     2,
   );
 });
+
+import { metrics } from "../src/engine-metrics";
+test("throughput excludes warmup and root evaluation and uses actual visits", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const result = await search(
+    new Go(),
+    async (g) => {
+      now += g.history.length ? 25 : 400;
+      return {
+        policy: new Float32Array(82),
+        win: g.turn === 1 ? 0.6 : 0.2,
+        lead: g.turn === 1 ? 4 : -1,
+      };
+    },
+    "b15",
+    7.5,
+    undefined,
+    "quick",
+    undefined,
+    true,
+  );
+  assert.equal(result.searchMs, 200);
+  assert.equal(result.win, 0.2);
+  assert.equal(result.lead, -1);
+  result.timing = {
+    size: 9,
+    depth: "quick",
+    thinkMs: now,
+    loadMs: 1560,
+    reused: false,
+  };
+  assert.deepEqual(metrics(result, 2)?.values, ["600 ms", "8", "40.0"]);
+  assert.equal(metrics({ ...result, searchMs: 0 }, 2)?.values[2], "—");
+});

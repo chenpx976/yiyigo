@@ -109,3 +109,93 @@ test(
     assert.match(await p.innerText("#engine-detail"), /本机算法不使用 WebGPU/);
   },
 );
+
+test(
+  "per-move measurements and independent coaching checkboxes",
+  { timeout: 100000 },
+  async (t) => {
+    const p = await setup(t);
+    await startBot(p, "b15");
+    await p.locator(".intersection").nth(40).tap();
+    await p.waitForSelector('#board[data-stone-count="2"]');
+    const toggle = (key) => p.tap("#quick-features [data-feature=" + key + "]");
+    await p.tap(badge);
+    await p.waitForSelector("#engine-metrics:visible");
+    const stats = await p.locator(".metric-values b").allTextContents();
+    console.log(stats, await p.innerText("#metric-info"));
+    assert.ok(
+      parseFloat(stats[0]) > 0 && Number(stats[1]) > 0 && Number(stats[2]) > 0,
+    );
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: "artifacts/engine-metrics.png" });
+    assert.match(await p.innerText("#coach-note"), /胜率约/);
+    await toggle("win");
+    assert.doesNotMatch(await p.innerText("#coach-note"), /胜率约/);
+    await toggle("territory");
+    assert.equal(await p.isVisible("#territory-open"), false);
+    assert.equal(await p.locator(".territory-dot").count(), 0);
+    await toggle("hints");
+    assert.doesNotMatch(await p.innerText("#coach-actions"), /看演示|给点提示/);
+    await toggle("win");
+    assert.match(await p.innerText("#coach-note"), /胜率约/);
+    assert.equal(await p.locator("#metric-log p").count(), 1);
+    await p.tap("#engine-popover button");
+    await p.locator(".intersection").nth(0).tap();
+    await p.waitForSelector('#board[data-stone-count="4"]');
+    await p.tap(badge);
+    assert.equal(await p.locator("#metric-log p").count(), 2);
+    assert.match(await p.innerText("#metric-info"), /复用模型/);
+    await p.tap("#metric-log summary");
+    await p.screenshot({ path: "artifacts/engine-log.png" });
+    await p.tap("#engine-popover button");
+    await p.tap("#review-tab");
+    await p.waitForSelector("#next:enabled");
+    await p.tap("#next");
+    if (!(await p.isVisible("#coach"))) await p.tap("#ask-coach");
+    await p.waitForSelector(badge + ' :text-matches("WebGPU|WASM")');
+    await p.tap(badge);
+    assert.equal(await p.locator("#quick-features input:checked").count(), 3);
+    assert.equal(await p.locator("#metric-log p").count(), 1);
+    await toggle("hints");
+    assert.doesNotMatch(await p.innerText("#coach-note"), /小弈建议|推荐分/);
+    assert.match(await p.innerText("#coach-note"), /胜率约/);
+    await toggle("territory");
+    await toggle("win");
+    assert.doesNotMatch(
+      await p.innerText("#coach-note"),
+      /小弈建议|推荐分|胜率约|绿圈/,
+    );
+    await toggle("hints");
+    assert.match(await p.innerText("#coach-note"), /小弈建议/);
+    assert.equal(await p.locator("#metric-log p").count(), 1);
+    await p.tap("#engine-popover button");
+    await p.tap("[data-dialog=settings-dialog]");
+    await p.check("[name=review-depth][value=quick]");
+    for (const model of ["b15", "b20"]) {
+      await p.check("[name=review-level][value=" + model + "]");
+      await p.waitForSelector(badge + " span:text('KataGo " + model + "')");
+      await p.waitForSelector(badge + ' :text-matches("WebGPU|WASM")');
+    }
+    await p.tap("#settings-dialog [data-close]");
+    await p.tap(badge);
+    const entries = await p.locator("#metric-log p").allTextContents();
+    console.log(entries);
+    assert.match(entries[0], /1 手 · b20/);
+    assert.match(entries[1], /1 手 · b15/);
+    await p.waitForTimeout(450);
+    await p.screenshot({ path: "artifacts/engine-comparison.png" });
+    await p.tap("#engine-popover button");
+    await p.reload();
+    await p.waitForSelector("#board[data-renderer]");
+    await p.tap("[data-dialog=settings-dialog]");
+    await p.tap("[data-section=play]");
+    assert.equal(await p.locator("#setting-features input:checked").count(), 1);
+    assert.ok(await p.isChecked("#setting-features [data-feature=win]"));
+    await p.tap("[data-section=review]");
+    assert.ok(await p.isChecked("#setting-features [data-feature=hints]"));
+    assert.equal(
+      await p.isChecked("#setting-features [data-feature=win]"),
+      false,
+    );
+  },
+);

@@ -1,3 +1,9 @@
+# 每手性能和讲解开关
+
+生产构建通过，301 项单元测试通过。16 项浏览器测试首轮通过 14 项，修复横屏工具栏折行、调整名局讲解分段后，两个失败用例单独复测通过。WebKit 手机模拟验证勾选项跨刷新保存、对局和名局互不影响、重绘不重复计数、复用模型和同手换模型。见 `artifacts/engine-comparison.png`、`artifacts/engine-metrics.png`。
+
+Mac 上的 WebKit 触屏模拟抽样，19 路第一手快速档，WebGPU 下 b15 搜索 8 次，思考 145 ms，搜索阶段每秒 92.0 次。b20 搜索 24 次，思考 536 ms，搜索阶段每秒 52.6 次。两个网络的搜索上限不同，这次抽样不能用于推断实体 iPhone 的性能。
+
 # 当前局面引擎状态（2026-12-26）
 
 运行 `npm run check` 通过 300 项测试和生产构建。`node --test browser/engine-status.test.mjs` 验证对局、悔棋、名局、自动讲解、HTTP 503 触发 b15 回退 b10、无 GPU 使用 WASM、全新会话断开模型后回退 RAVE。WebKit 27.2 在 390 × 844 触屏模拟下验证 b15 和 b10 使用 WebGPU，见 `artifacts/engine-play.png`、`engine-review.png`、`engine-listen.png`。Chromium 320 × 568 显示降级及详情，见 `artifacts/engine-fallback.png`、`engine-detail.png`。未用实体 iPhone。

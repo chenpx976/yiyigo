@@ -31,7 +31,8 @@ export function rave(
     standard: [300, 700],
     deep: [1200, 1800],
   }[depth];
-  const end = performance.now() + ms,
+  const start = performance.now();
+  const end = start + ms,
     root = node();
   const seed = chooseMove(game);
   if (seed === null) return { move: null, engine: "rave" };
@@ -103,6 +104,7 @@ export function rave(
     }
     if (performance.now() >= end) break;
   }
+  const searchMs = performance.now() - start;
   const ordered = (n: Node) =>
     [...n.children].sort(
       (a, b) => b[1].visits - a[1].visits || b[1].wins - a[1].wins,
@@ -119,18 +121,17 @@ export function rave(
     }
     return {
       moves,
-      ratings: order
-        .slice(0, 3)
-        .map(([point, c]) => ({
-          point,
-          score: Math.round((c.visits * 100) / order[0][1].visits),
-        })),
+      ratings: order.slice(0, 3).map(([point, c]) => ({
+        point,
+        score: Math.round((c.visits * 100) / order[0][1].visits),
+      })),
     };
   };
   const suggestion = recommendation(root)!;
   return {
     engine: "rave",
     visits: root.visits,
+    searchMs,
     move: suggestion.moves[0],
     reply: suggestion.moves[1],
     suggestion,

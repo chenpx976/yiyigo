@@ -591,3 +591,14 @@ body .arena #coach:has(#territory-panel:not([hidden])) > :not(#territory-panel) 
 @media (max-width:369px), (max-height:540px) and (orientation:landscape) {
   body:has(#coach:not([hidden])) .insight-extra {display:none}
 }
+@media (max-height:540px) and (orientation:landscape) {
+  body:has(#coach:not([hidden])) {
+    & .position-ribbon button {white-space:nowrap; flex-shrink:0}
+    & .arena:has(.arena-head .engine-badge:not([hidden])) .position-ribbon {padding-right:64px}
+    & .arena-head .engine-badge {display:none}
+    & #coach header .engine-badge {display:flex;margin-right:auto}
+    & #coach header {gap:2px}
+    & #coach header button {padding-inline:3px}
+    & #coach-engine {display:none}
+  }
+}

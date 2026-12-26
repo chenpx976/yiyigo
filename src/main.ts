@@ -76,9 +76,10 @@ function releaseWorker(w:Worker){
   idleWorker?.terminate();
   idleWorker=w;
 }
-const {profiles,prepare}=setupPreferences({
+const {profiles,features,prepare}=setupPreferences({
   current:()=>({n:game.n,opponent,scope:review?"review":"play"}),
   start:newGame,
+  refreshFeatures:()=>coach.refreshFeatures(),
   changed:scope=>{
     if(teacher.active || lessonReturn || scope !== (review?"review":"play"))return;
     update();
@@ -101,6 +102,7 @@ const coach=new CoachPanel({
   },
   pause:()=>{flushSeek();stop()},
   practice:(id,step)=>enterCourse(()=>teacher.open(id,step)),
+  features:()=>review ? features.review : features.play,
   profile:()=>review ? profiles.review : profiles.play,
   record:()=>review && !lessonReturn && kifu ? {moves:kifu.moves, cursor, intro:recordIntro, playing:!!auto} : undefined,
   worker:takeWorker, release:releaseWorker,

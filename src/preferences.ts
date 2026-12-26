@@ -3,6 +3,21 @@ import "./preferences.css";
 
 export type Profile = { level: Level; depth: Depth };
 export type Scope = "play" | "review";
+const switches = { hints: "落子提示", territory: "地盘预测", win: "胜率目差" };
+export type Features = Record<keyof typeof switches, boolean>;
+function readFeatures(scope: Scope): Features {
+  const defaults = { hints: true, territory: true, win: true };
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem("yiyigo-features-" + scope) ?? "{}",
+    );
+    for (const key of Object.keys(defaults) as (keyof Features)[])
+      if (typeof stored?.[key] === "boolean") defaults[key] = stored[key];
+  } catch {
+    /* Storage is optional. */
+  }
+  return defaults;
+}
 export type Opponent = "human" | "bot";
 
 const levels = {
@@ -77,9 +92,45 @@ export function setupPreferences(ctx: {
   current: () => { n: number; opponent: Opponent; scope: Scope };
   start: (size: number, opponent: Opponent) => boolean;
   changed: (scope: Scope) => void;
+  refreshFeatures: () => void;
   download: (model: Level) => void;
 }) {
   const profiles = { play: loadProfile("play"), review: loadProfile("review") };
+  const features = {
+    play: readFeatures("play"),
+    review: readFeatures("review"),
+  };
+  function featureOptions(id: string, scope: Scope) {
+    const box = el(id);
+    box.replaceChildren();
+    for (const key of Object.keys(switches) as (keyof Features)[]) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = features[scope][key];
+      input.dataset.feature = key;
+      input.onchange = () => {
+        features[scope][key] = input.checked;
+        try {
+          localStorage.setItem(
+            "yiyigo-features-" + scope,
+            JSON.stringify(features[scope]),
+          );
+        } catch {
+          el("pref-warning").hidden = false;
+        }
+        if (scope === ctx.current().scope) ctx.refreshFeatures();
+      };
+      label.append(input, switches[key]);
+      box.append(label);
+    }
+  }
+  el("engine-popover").addEventListener("beforetoggle", (e) => {
+    if ((e as ToggleEvent).newState === "open") {
+      featureOptions("quick-features", ctx.current().scope);
+      el("engine-popover").scrollTop = 0;
+    }
+  });
   const form = el("new-form") as HTMLFormElement;
   const draft = el("new-profile");
   const settings = el("profile-options");
@@ -124,6 +175,7 @@ export function setupPreferences(ctx: {
     el("ai-settings").hidden = key === "general";
     if (key === "general") return;
     scope = key;
+    featureOptions("setting-features", scope);
     el("scope-help").textContent =
       key === "play"
         ? "用于自由对弈中的陪练和提示，修改后立即生效。"
@@ -162,5 +214,5 @@ export function setupPreferences(ctx: {
     }
     el(dialog).scrollTop = 0;
   }
-  return { profiles, prepare };
+  return { profiles, features, prepare };
 }
