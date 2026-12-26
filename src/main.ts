@@ -366,7 +366,8 @@ function scheduleBot() {
       failBot("陪练返回无效落点，已切换双人。");
       return;
     }
-    releaseWorker(worker!);
+    if(event.data.warning && event.data.engine==="rave") worker!.terminate();
+    else releaseWorker(worker!);
     worker=null;
     cancelBot();
     move(event.data.move,engineLabel(event.data.engine,profiles.play.level),event.data.response,event.data);

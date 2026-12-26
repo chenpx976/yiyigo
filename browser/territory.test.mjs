@@ -56,7 +56,25 @@ test(
     assert.equal(await p.innerText("#coach-engine"), "KataGo b20");
     const save = () => p.evaluate(() => localStorage.getItem("yiyigo-v1"));
     const original = await save();
+    await p.waitForSelector(
+      "#board[data-territory=before] .territory-dot[data-changed]",
+    );
     await shot("ownership-coach");
+    await p.waitForSelector(
+      "#board[data-territory=after] .territory-dot[data-changed]",
+    );
+    assert.equal(await save(), original);
+    await p.getByRole("button", { name: "看演示", exact: true }).tap();
+    await p.waitForSelector(
+      '#board[data-territory=before][data-stone-count="1"]',
+    );
+    await p.waitForSelector(
+      '#board[data-territory=after][data-stone-count="2"]',
+    );
+    await shot("ownership-auto");
+    await p.tap("#coach-guide");
+    assert.equal(await save(), original);
+    assert.equal(await p.locator(".territory-dot").count(), 0);
     await p.tap("#territory-open");
     await p.waitForSelector(".territory-dot");
     await shot("ownership-after");
@@ -90,6 +108,9 @@ test(
     await p.locator("#timeline").fill("92");
     await p.locator("#timeline").dispatchEvent("change");
     if (!(await p.isVisible("#coach"))) await p.tap("#ask-coach");
+    await p.waitForSelector(
+      "#board[data-territory=after] .territory-dot[data-changed]",
+    );
     await p.tap("#territory-open");
     await p.waitForSelector(".territory-dot");
     await shot("ownership-record");
@@ -97,5 +118,49 @@ test(
     await p.tap("#territory-close");
     assert.equal(await p.inputValue("#timeline"), "92");
     assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  "b15: a broken core reports the first failure and a fresh worker recovers",
+  { timeout: 90000 },
+  async (t) => {
+    const server = await preview({
+      base: "/core/",
+      preview: { host: "127.0.0.1", port: 0 },
+    });
+    t.after(() => server.close());
+    const browser = await chromium.launch({ args: ["--use-angle=metal"] });
+    t.after(() => browser.close());
+    const p = await browser.newPage({
+      serviceWorkers: "block",
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    let broken = true;
+    await p.route("**/*.wasm", async (route) => {
+      if (!broken) return route.continue();
+      const response = await route.fetch();
+      const bytes = await response.body();
+      bytes[4] = 99;
+      await route.fulfill({ response, body: bytes });
+    });
+    await p.goto(
+      "http://127.0.0.1:" + server.httpServer.address().port + "/core/",
+    );
+    await p.tap("[data-dialog=settings-dialog]");
+    await p.check("[name=play-level][value=b15]");
+    await p.tap("#engine-download");
+    await p.waitForSelector('#engine-state:text("未就绪")');
+    const error = await p.innerText("#engine-error");
+    console.log(error);
+    assert.match(error, /计算核心初始化失败/);
+    assert.doesNotMatch(error, /previous call|b10|b6/);
+    broken = false;
+    await p.tap("#engine-download");
+    await p.waitForSelector('#engine-state:text("试算通过")');
+    console.log(await p.innerText("#engine-state"));
+    assert.match(await p.innerText("#engine-state"), /b15/);
   },
 );

@@ -1,4 +1,3 @@
-import loader from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs?url";
 import runtime from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url";
 import type { Advice, Level } from "./kata";
 import { Go } from "./engine";
@@ -30,11 +29,6 @@ export function reportEngineError(message?: string, model: Level = selected) {
 
 function files(model: string) {
   return [
-    {
-      name: "运行库",
-      size: __ENGINE_BYTES__.loader,
-      url: new URL(loader, document.baseURI).href,
-    },
     {
       name: "计算核心",
       size: __ENGINE_BYTES__.runtime,
@@ -92,11 +86,9 @@ async function download(cache: Cache, model: string, retry: boolean) {
       }
       if (!received || (import.meta.env.PROD && received !== file.size))
         throw Error("文件下载不完整");
-      const type = file.url.endsWith(".mjs")
-        ? "text/javascript"
-        : file.url.endsWith(".wasm")
-          ? "application/wasm"
-          : "application/octet-stream";
+      const type = file.url.endsWith(".wasm")
+        ? "application/wasm"
+        : "application/octet-stream";
       await cache.put(file.url, new Response(new Blob(chunks, { type })));
       completed += file.size;
     } catch (e) {

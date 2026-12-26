@@ -1,6 +1,5 @@
 import { rave } from "./rave";
 import type { Estimate } from "./kata";
-import loader from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs?url";
 import * as ort from "onnxruntime-web/webgpu";
 import runtime from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url";
 import { chooseMove, restorePosition } from "./position";
@@ -10,10 +9,29 @@ import type { Level, Advice, Network, Depth } from "./kata";
 import type { Go } from "./engine";
 
 ort.env.wasm.numThreads = 1;
-ort.env.wasm.wasmPaths = {
-  mjs: new URL(loader, self.location.href).href,
-  wasm: new URL(runtime, self.location.href).href,
-};
+// Use the factory embedded in the WebGPU bundle. Avoid dynamic worker imports
+// and streaming compilation of cached responses on mobile Safari.
+declare const __ENGINE_BYTES__: Record<string, number>;
+class CoreError extends Error {}
+let initialized = false;
+async function prepareCore() {
+  if (initialized) return;
+  try {
+    const res = await fetch(new URL(runtime, self.location.href), {
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!res.ok) throw Error("HTTP " + res.status);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (
+      bytes.length !== __ENGINE_BYTES__.runtime ||
+      new DataView(bytes.buffer).getUint32(0) !== 0x0061736d
+    )
+      throw Error("计算核心文件不完整，请重试下载");
+    ort.env.wasm.wasmBinary = bytes;
+  } catch (e) {
+    throw new CoreError("计算核心加载失败 · " + String(e));
+  }
+}
 const networks: Record<Level, Network[]> = {
   local: [],
   rave: [],
@@ -36,6 +54,7 @@ async function load(
   timeout: number,
 ): Promise<Session> {
   if (cached?.model === model) return cached;
+  await prepareCore();
   const response = await fetch(new URL("ai/g170-" + model + "-v2.onnx", base), {
     signal: AbortSignal.timeout(timeout),
   });
@@ -46,6 +65,7 @@ async function load(
   await cached?.session.release();
   cached = undefined;
   const bytes = await response.arrayBuffer();
+  let firstFailure: unknown;
   if (!gpuFailed && "gpu" in navigator) {
     try {
       const gpu = navigator.gpu as {
@@ -59,17 +79,25 @@ async function load(
         return (cached = { model, session, backend: "WebGPU" });
       }
     } catch (e) {
+      firstFailure = e;
       gpuFailed = true;
       console.warn("WebGPU 初始化失败", e);
     }
   }
-  return (cached = {
-    model,
-    session: await ort.InferenceSession.create(bytes, {
+  try {
+    const session = await ort.InferenceSession.create(bytes, {
       executionProviders: ["wasm"],
-    }),
-    backend: "WASM",
-  });
+    });
+    return (cached = { model, session, backend: "WASM" });
+  } catch (e) {
+    if (
+      /previous call|no available backend|initWasm|initializeWebAssembly/i.test(
+        String(e),
+      )
+    )
+      throw new CoreError("计算核心初始化失败 · " + String(firstFailure ?? e));
+    throw e;
+  }
 }
 
 async function evaluate(
@@ -146,6 +174,8 @@ async function recommend(
           base,
           Math.max(0, Math.min(limit, remaining)),
         );
+        initialized = true;
+        ort.env.wasm.wasmBinary = undefined;
         const run = (games: Go[]) => evaluate(session, games, komi);
         try {
           const batch = {
@@ -173,6 +203,8 @@ async function recommend(
       }
     } catch (e) {
       errors.push("KataGo " + model + " · " + String(e));
+      // The ORT factory remembers failed initialization for the worker lifetime.
+      if (e instanceof CoreError) break;
     }
   }
   return { ...rave(game, "quick", komi), warning: errors.join("\n") };

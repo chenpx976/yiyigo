@@ -1,3 +1,9 @@
+# 地盘自动演示和引擎初始化（2026-12-26）
+
+在 Mac 上用 Playwright WebKit 27.2 的 390 × 844 触屏页面下载 b15，试算显示 WebGPU。Chromium 人为注入错误版本的 WASM 后，只报告 b15 首次编译失败，重试通过 WebGPU 试算。未直接复现用户设备的首次错误，尚未验证实体 iPhone。
+
+Chromium 检查 b20 离线对局自动标记空点、手数从 2 回放至 1 再恢复至 2、停止后清理、存档不变、名局第 92 手自动标记。截图见 `artifacts/ownership-coach.png`、`artifacts/ownership-auto.png` 和 `artifacts/ownership-record.png`。
+
 # 批量推理、RAVE 和地盘变化（2026-12-26）
 
 在 Mac 的 Chromium 上以 Metal 运行 WebGPU。用构建后的真实 Worker 检查 b6、b10、b15、b20 的 9、13、19 路空盘，均返回合法着法与完整归属数组。一次快速档抽样中 b20 首次加载和 9 路推理合计约 4.1 秒，复用会话的 19 路 24 次搜索约 432 毫秒，每批最多 4 个局面。RAVE 19 路快速档在约 240 毫秒完成 17 次模拟。未测实体 iPhone 的 Safari、持续耗电、发热或棋力段位。

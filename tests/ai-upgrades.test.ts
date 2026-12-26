@@ -75,3 +75,20 @@ test("batched search reserves distinct leaves and returns the before and after o
     assert.equal(g.history.length, 1);
   }
 });
+
+test("territory connects recent stones with the boundary and distinguishes a loss from a gain", () => {
+  const g = new Go();
+  for (const i of [39, 0, 41, 8, 40]) assert.equal(g.play(i), null);
+  const before = new Float32Array(81),
+    after = before.slice();
+  before[31] = -0.8;
+  after[31] = 0.15;
+  const result = territoryLesson(g, { before, after });
+  assert.match(result.text, /前面黑棋下在 F5/);
+  assert.match(result.text, /连成一块/);
+  assert.match(result.text, /白棋原本占优的空点少了 1 个/);
+  assert.doesNotMatch(result.text, /能围住/);
+  assert.equal(g.history.length, 5);
+  after[31] = 0.7;
+  assert.match(territoryLesson(g, { before, after }).text, /更偏向黑棋/);
+});

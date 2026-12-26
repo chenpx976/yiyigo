@@ -27,23 +27,37 @@ function* phrases(text: string): Generator<Beat> {
   }
 }
 
-export function* narration(view: Presentation): Generator<Beat> {
+export function* narration(
+  view: Presentation,
+  area?: { start: number; split: number; end: number },
+): Generator<Beat> {
   const { game, suggestion, text } = view;
   const first = suggestion?.moves[0];
   const start =
     first == null ? -1 : text.indexOf("可试 " + coord(first, game.n));
   let copy: Go | undefined;
-  for (const beat of phrases(text)) {
-    // A liberty can be named earlier than the recommendation to play there.
-    if (start >= 0 && beat.index === start + "可试 ".length && first != null) {
-      const after = restorePosition(game);
-      if (!after.play(first)) {
-        copy = after;
-        beat.scene = { game: after, text };
-        beat.step = 1;
+  // Use utterance boundaries for the two frames, even on voices without word events.
+  const cuts = area
+    ? [0, area.start, area.split, area.end, text.length]
+    : [0, text.length];
+  for (let i = 1; i < cuts.length; i++) {
+    for (const beat of phrases(text.slice(cuts[i - 1], cuts[i]))) {
+      beat.index = (beat.index ?? 0) + cuts[i - 1];
+      // A liberty can be named earlier than the recommendation to play there.
+      if (
+        start >= 0 &&
+        beat.index === start + "可试 ".length &&
+        first != null
+      ) {
+        const after = restorePosition(game);
+        if (!after.play(first)) {
+          copy = after;
+          beat.scene = { game: after, text };
+          beat.step = 1;
+        }
       }
+      yield beat;
     }
-    yield beat;
   }
   if (!copy || !suggestion) return;
   for (let step = 2; step <= 3 && !copy.ended; step++) {

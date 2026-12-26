@@ -547,3 +547,8 @@ body .arena #coach:has(#territory-panel:not([hidden])) > :not(#territory-panel) 
 @media(max-height:640px){
   #territory-meter{display:none}
 }
+
+/* The outline changes even when both ownership estimates are still uncertain. */
+#board[data-territory="before"] .territory-dot[data-changed]::before {
+  border-style: dashed;
+}

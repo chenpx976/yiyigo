@@ -74,6 +74,7 @@ export class CoachPanel {
   private territory = new TerritoryView((g) => this.ctx.show(g, -1));
   private mapCue?: {
     start: number;
+    split: number;
     end: number;
     map: NonNullable<Advice["territory"]>;
     changed: Set<number>;
@@ -81,11 +82,19 @@ export class CoachPanel {
   private offerTerritory(analysis: Advice | undefined) {
     const map = analysis?.territory;
     if (!map) return;
-    const { text, changed } = territoryLesson(this.game, map);
+    const { text, changed, split } = territoryLesson(this.game, map);
     this.territory.bind(this.game, map, text, analysis?.backend ?? "KataGo");
     const start = this.cues.view?.text.indexOf(text) ?? -1;
-    if (start >= 0 && changed.size)
-      this.mapCue = { start, end: start + text.length, map, changed };
+    if (start >= 0 && split && changed.size) {
+      this.mapCue = {
+        start,
+        split: start + split,
+        end: start + text.length,
+        map,
+        changed,
+      };
+      if (!this.advance) this.territory.preview(this.game, map, changed);
+    }
   }
   private selected = -1;
   private cues = new CoachCues();
@@ -202,6 +211,9 @@ export class CoachPanel {
     const original = this.cues.view;
     if (!original) return this.stopSpeech();
     const voice = spoken ? chineseVoice() : undefined;
+    if (this.territory.active) this.territory.close();
+    this.territory.erase();
+    let phase: "before" | "after" | undefined;
     const narrator = new Narrator(
       voice,
       (beat) => {
@@ -214,17 +226,28 @@ export class CoachPanel {
           el("coach-engine").textContent =
             (beat.local ? "本机示例" : "试演") + " · 第 " + beat.step + " 手";
         }
-        this.cues.highlight(beat.index);
         const cue = this.mapCue;
-        if (
-          cue &&
-          !beat.step &&
-          beat.index !== undefined &&
-          beat.index >= cue.start &&
-          beat.index < cue.end
-        )
-          this.territory.draw(this.game, cue.map.after, cue.changed);
-        else this.territory.erase();
+        const at = beat.index ?? -1;
+        if (cue && !beat.step && at >= cue.start && at < cue.end) {
+          const next = at < cue.split ? "before" : "after";
+          if (phase !== next) {
+            phase = next;
+            const frame = restorePosition(this.game);
+            if (phase === "before") frame.undo();
+            this.playback.preview = true;
+            this.ctx.show(frame, -1);
+            this.territory.draw(frame, cue.map[phase]!, cue.changed);
+            el("board").dataset.territory = phase;
+            el("coach-engine").textContent =
+              phase === "before" ? "地盘 · 落子前" : "地盘 · 落子后";
+          }
+        } else if (phase) {
+          this.territory.erase();
+          if (!beat.scene)
+            el("coach-engine").textContent = this.playback.engine;
+          phase = undefined;
+        }
+        this.cues.highlight(beat.index);
         if (continuous) {
           const caption = el("coach-caption");
           caption.hidden = false;
@@ -279,7 +302,7 @@ export class CoachPanel {
     if (continuous && !voice)
       el("coach-engine").textContent = "无中文语音 · 演示中";
     button.textContent = "停止";
-    narrator.play(narration(original));
+    narrator.play(narration(original, this.mapCue));
   }
   pick(i: number) {
     if (this.guess) {
@@ -645,8 +668,14 @@ export class CoachPanel {
     const index = g.history.length - 1;
     const mine = this.bot && index > 0 && g.history[index].color === 2;
     const response = this.currentReply()?.response;
-    const { text, plan } = turnLesson(g, this.bot, response?.moves[0]);
-    this.note(text, this.engine, recommendation(plan.point, response));
+    const { text, plan, context } = turnLesson(g, this.bot, response?.moves[0]);
+    const analysis = this.currentReply()?.analysis;
+    const area = analysis?.territory && territoryLesson(g, analysis.territory);
+    const lesson = area?.changed.size
+      ? context + "\n" + area.text + text.slice(context.length)
+      : text;
+    this.note(lesson, this.engine, recommendation(plan.point, response));
+    this.offerTerritory(analysis);
     const point = plan.point,
       threat = plan.threat;
     if (point !== undefined)
@@ -798,7 +827,8 @@ export class CoachPanel {
         reportEngineError(data.error || data.warning, profile.level);
         if (data.error) return fallback();
         this.pending = undefined;
-        this.ctx.release(w);
+        if (data.warning && data.engine === "rave") w.terminate();
+        else this.ctx.release(w);
         const { move, reply, engine, lead, win } = data;
         const name = engineLabel(engine, profile.level);
         const change = data.territory && territoryLesson(g, data.territory);
