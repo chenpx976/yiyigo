@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-BXS2s6FY.js"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-Crc7Lb47.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/CanvasPool-CKS4Uce1.js">
   <link rel="modulepreload" crossorigin href="./assets/canvasUtils-CQKG2nea.js">
   <link rel="modulepreload" crossorigin href="./assets/init-xQkMRtoW.js">
   <link rel="modulepreload" crossorigin href="./assets/RenderTargetSystem-Bh6OvD12.js">
   <link rel="modulepreload" crossorigin href="./assets/getTextureBatchBindGroup-DpA_MlHY.js">
   <link rel="modulepreload" crossorigin href="./assets/CanvasRenderer-Z0t2aJqe.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-LRKDWQZZ.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-D1FAGdVX.css">
 </head>
 <body>
 <header class="app-header">
@@ -38,8 +38,8 @@
   </section>
   <div class="position-ribbon"><button class="quiet" data-pen-toggle>标记</button><button class="quiet" id="ask-coach" aria-controls="coach" aria-expanded="false">问小弈</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂这块棋 ↗</button></div>
   <section id="coach" aria-label="小弈围棋老师" hidden>
-    <header><strong>小弈</strong><small id="coach-engine">本机讲解</small><button id="coach-read" hidden>朗读</button><button id="coach-close" aria-label="收起小弈">收起</button></header>
-    <div id="coach-note" aria-live="polite"></div>
+    <header><strong>小弈</strong><small id="coach-engine">本机讲解</small><button id="coach-page" hidden aria-label="下一页讲解"></button><button id="coach-ask" aria-controls="coach-form" aria-expanded="false">提问</button><button id="coach-read" hidden>朗读</button><button id="coach-close" aria-label="收起小弈">收起</button></header>
+    <div id="coach-copy"><div id="coach-note" aria-live="polite"></div></div>
     <div id="coach-actions"></div>
     <div id="coach-tools">
       <button id="coach-hint">给点提示</button><button id="coach-danger">谁有危险</button><button id="coach-point">试下</button><button id="coach-last">上一手</button><button id="coach-review">复盘</button>
