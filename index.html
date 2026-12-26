@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-2A4oQuyb.js"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-C_thD-OF.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/CanvasPool-CKS4Uce1.js">
   <link rel="modulepreload" crossorigin href="./assets/canvasUtils-CQKG2nea.js">
   <link rel="modulepreload" crossorigin href="./assets/init-xQkMRtoW.js">
   <link rel="modulepreload" crossorigin href="./assets/RenderTargetSystem-Bh6OvD12.js">
   <link rel="modulepreload" crossorigin href="./assets/getTextureBatchBindGroup-DpA_MlHY.js">
   <link rel="modulepreload" crossorigin href="./assets/CanvasRenderer-Z0t2aJqe.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-Cym9DUUF.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-CqWyHxJh.css">
 </head>
 <body>
 <header class="app-header">
@@ -75,6 +75,13 @@
 <section id="engine-popover" popover aria-label="引擎运行详情">
   <header><strong>引擎运行详情</strong><button popovertarget="engine-popover" popovertargetaction="hide">关闭</button></header>
   <p id="engine-detail"></p>
+  <section id="engine-metrics" hidden>
+    <div class="metric-values"><span>思考耗时<b></b></span><span>搜索次数<b></b></span><span>次 / 秒<b></b></span></div>
+    <small id="metric-info"></small>
+  </section>
+  <div id="quick-features" class="feature-options"></div>
+  <details id="metric-log" hidden><summary>最近计算 · 本次打开</summary><div></div></details>
+  <small id="metric-note"></small>
 </section>
 <dialog id="course-list" aria-labelledby="course-list-title">
 <div class="dialog-head"><h2 id="course-list-title">选择课程</h2><button data-close autofocus aria-label="关闭课程目录">✕</button></div>
@@ -106,6 +113,7 @@
  </div>
  <div id="ai-settings">
   <p id="scope-help"></p>
+  <div class="feature-options" id="setting-features"></div>
   <fieldset id="engine-options"><div id="profile-options"></div></fieldset>
   <section id="engine-files" aria-label="引擎下载">
    <button id="engine-download" type="button">下载引擎</button>
