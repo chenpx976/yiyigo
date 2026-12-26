@@ -1,3 +1,4 @@
+import { engineStatus } from "./engine-status";
 import { territoryLesson, TerritoryView } from "./territory";
 import type { Profile } from "./preferences";
 import {
@@ -203,6 +204,7 @@ export class CoachPanel {
       this.ctx.pause();
     }
     if (this.analyzingRecord) {
+      engineStatus.cancel();
       el("coach-engine").textContent = "名局讲解";
       clearTimeout(this.alarm);
       this.pending?.terminate();
@@ -428,6 +430,7 @@ export class CoachPanel {
     this.mapCue = undefined;
     el("coach-ask").setAttribute("aria-expanded", "false");
     el("coach-ask").textContent = "更多";
+    if (this.analyzingRecord || this.pending) engineStatus.cancel();
     this.analyzingRecord = false;
     this.stopSpeech(false);
     this.picking = false;
@@ -500,7 +503,21 @@ export class CoachPanel {
         analysis,
         profile: this.ctx.profile(),
       });
-    this.engine = this.currentReply()?.engine ?? "本机讲解";
+    const replyForMove = this.currentReply();
+    this.engine = replyForMove?.engine ?? "本机讲解";
+    engineStatus.sync(
+      last ?? game,
+      game.history.length,
+      this.ctx.profile(),
+      disabled
+        ? ""
+        : this.ctx.record()
+          ? "名局回响"
+          : bot
+            ? "小弈陪练"
+            : "双人对弈 · 小弈分析",
+      replyForMove?.analysis,
+    );
     this.disabled = disabled;
     el("ask-coach").hidden = disabled;
     el("ask-coach").textContent = this.ctx.record() ? "AI 讲解" : "问小弈";
@@ -753,6 +770,7 @@ export class CoachPanel {
       return;
     // Avoid starting another model while the reader drags the record timeline.
     this.analyzingRecord = true;
+    engineStatus.start();
     el("coach-engine").textContent = "名局讲解 · 分析中";
     this.alarm = setTimeout(() => this.analyze(g, false, false, text), 400);
   }
@@ -797,7 +815,9 @@ export class CoachPanel {
     const played = compare
       ? this.game.history[g.history.length].move
       : undefined;
-    const fallback = () => {
+    engineStatus.start();
+    const fallback = (reason = "引擎响应超时") => {
+      engineStatus.fail(reason, recordText ? "本机讲解" : "分析失败");
       if (recordText) {
         const next = this.advance;
         this.note(recordText, "名局讲解");
@@ -819,13 +839,14 @@ export class CoachPanel {
             ? 70000
             : 30000,
       );
-      w.onerror = () => {
-        if (this.pending === w) fallback();
+      w.onerror = (event) => {
+        if (this.pending === w) fallback(event.message || "引擎启动失败");
       };
       w.onmessage = ({ data }: MessageEvent<Advice & { error?: string }>) => {
         if (this.pending !== w) return;
         reportEngineError(data.error || data.warning, profile.level);
-        if (data.error) return fallback();
+        if (data.error) return fallback(data.error);
+        engineStatus.done(data);
         this.pending = undefined;
         if (data.warning && data.engine === "rave") w.terminate();
         else this.ctx.release(w);
@@ -913,8 +934,8 @@ export class CoachPanel {
         position: g,
         komi: this.ctx.komi(),
       });
-    } catch {
-      fallback();
+    } catch (error) {
+      fallback(String(error));
     }
   }
   private demo(

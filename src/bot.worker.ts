@@ -46,7 +46,7 @@ type Session = {
   backend: "WebGPU" | "WASM";
 };
 let cached: Session | undefined;
-let gpuFailed = false;
+let gpuFailure = "";
 
 async function load(
   model: Network,
@@ -66,7 +66,7 @@ async function load(
   cached = undefined;
   const bytes = await response.arrayBuffer();
   let firstFailure: unknown;
-  if (!gpuFailed && "gpu" in navigator) {
+  if (!gpuFailure && "gpu" in navigator) {
     try {
       const gpu = navigator.gpu as {
         requestAdapter(): Promise<{ isFallbackAdapter?: boolean } | null>;
@@ -80,7 +80,7 @@ async function load(
       }
     } catch (e) {
       firstFailure = e;
-      gpuFailed = true;
+      gpuFailure = "WebGPU 初始化失败 · " + String(e);
       console.warn("WebGPU 初始化失败", e);
     }
   }
@@ -192,10 +192,21 @@ async function recommend(
             batch,
             bot,
           );
-          return { ...result, backend, warning: errors.join("\n") };
+          return {
+            ...result,
+            backend,
+            backendNote:
+              backend === "WASM"
+                ? gpuFailure ||
+                  ("gpu" in navigator
+                    ? "未获得可用的 WebGPU 设备。"
+                    : "当前浏览器没有提供 WebGPU。")
+                : undefined,
+            warning: errors.join("\n"),
+          };
         } catch (e) {
           if (backend !== "WebGPU") throw e;
-          gpuFailed = true;
+          gpuFailure = "WebGPU 推理中断 · " + String(e);
           cached = undefined;
           await session.release().catch(() => {});
           console.warn("WebGPU 推理中断，改用 WASM", e);

@@ -552,3 +552,42 @@ body .arena #coach:has(#territory-panel:not([hidden])) > :not(#territory-panel) 
 #board[data-territory="before"] .territory-dot[data-changed]::before {
   border-style: dashed;
 }
+
+/* Keep the last completed calculation visible independently of narration. */
+.engine-badge, #coach header .engine-badge {
+  display: flex; align-items:center; justify-content:center; gap:7px;
+  flex:none; min-height:32px; padding:3px 9px; border-radius:10px;
+  background:#c5e1ce0a; border:1px solid #b6d1bc35; color:#d1dece;
+  font-size:12px; line-height:1.15; white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+.engine-badge span + span {color:#b8c8bb}
+.engine-badge span + span::before {content:"";display:inline-block;width:6px;height:6px;margin:0 4px 2px 0;border-radius:50%;background:currentColor}
+.engine-badge[data-tone=gpu] span + span {color:#8cebc8}
+.engine-badge[data-tone=pending] span + span {color:#a0d4ed}
+.engine-badge[data-tone=fallback] span + span {color:#ffca81;font-weight:650}
+#coach header .engine-badge {display:none}
+#engine-popover {
+  margin:auto;width:min(340px,calc(100vw - 32px));max-height:72dvh;overflow:auto;
+  color:#e8efe1;background:#16372f;border:1px solid #586f5e;border-radius:18px;
+  box-shadow:0 15px 54px #04181399;padding:16px 18px;
+}
+#engine-popover::backdrop {background:#05181266}
+#engine-popover header {display:flex;align-items:center;justify-content:space-between;color:#f2d79e}
+#engine-detail {white-space:pre-line;overflow-wrap:anywhere;font-size:14px;line-height:1.7;margin:12px 0 2px}
+@media (max-width:640px), (max-height:540px) and (orientation:landscape) {
+  .arena-head:has(.engine-badge:not([hidden])) h1 {display:none}
+  .arena-head #board-label {margin-right:auto}
+  body:has(#coach:not([hidden])) {
+    & .arena-head {gap:4px}
+    & .arena-head .engine-badge, & #coach header .engine-badge {
+      flex-direction:column; gap:1px; padding:1px 2px; width:94px;
+      line-height:13px; font-size:11px; min-height:30px;
+    }
+    & .arena:has(.arena-head .engine-badge:not([hidden])) .position-ribbon {padding-right:162px}
+    &:has(#review-panel[data-listening]) #coach header .engine-badge {display:flex}
+    &:has(#review-panel[data-listening]) #coach-engine {display:none}
+  }
+}
+@media (max-width:369px), (max-height:540px) and (orientation:landscape) {
+  body:has(#coach:not([hidden])) .insight-extra {display:none}
+}

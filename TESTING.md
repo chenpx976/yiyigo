@@ -1,3 +1,7 @@
+# 当前局面引擎状态（2026-12-26）
+
+运行 `npm run check` 通过 300 项测试和生产构建。`node --test browser/engine-status.test.mjs` 验证对局、悔棋、名局、自动讲解、HTTP 503 触发 b15 回退 b10、无 GPU 使用 WASM、全新会话断开模型后回退 RAVE。WebKit 27.2 在 390 × 844 触屏模拟下验证 b15 和 b10 使用 WebGPU，见 `artifacts/engine-play.png`、`engine-review.png`、`engine-listen.png`。Chromium 320 × 568 显示降级及详情，见 `artifacts/engine-fallback.png`、`engine-detail.png`。未用实体 iPhone。
+
 # 地盘自动演示和引擎初始化（2026-12-26）
 
 在 Mac 上用 Playwright WebKit 27.2 的 390 × 844 触屏页面下载 b15，试算显示 WebGPU。Chromium 人为注入错误版本的 WASM 后，只报告 b15 首次编译失败，重试通过 WebGPU 试算。未直接复现用户设备的首次错误，尚未验证实体 iPhone。

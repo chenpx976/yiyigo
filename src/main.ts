@@ -1,3 +1,4 @@
+import { engineStatus } from "./engine-status";
 import {recordStops} from "./record-stops";
 import { setupPreferences, type Opponent } from "./preferences";
 import { setupMenuPickers } from "./menu-picker";
@@ -343,9 +344,11 @@ function scheduleBot() {
     opponent = "human";
     update();
     persist();
+    engineStatus.fail(message,"双人对弈");
     msg(message);
   }
   try {
+    engineStatus.start();
     worker = takeWorker();
     botTimer=setTimeout(()=>failBot("陪练响应超时，已切换双人，可继续落子。"),profiles.play.level==="b20"?130000:profiles.play.level==="b15"?70000:30000);
   } catch {

@@ -9,7 +9,7 @@
 </header>
 <main>
  <section class="arena" aria-label="棋盘与操作">
-  <div class="arena-head"><h1>一方棋盘，万象相连。</h1><span id="board-label">九路 · 小天地</span><button class="quiet" id="focus-toggle" aria-pressed="false">专注棋盘</button></div>
+  <div class="arena-head"><h1>一方棋盘，万象相连。</h1><span id="board-label">九路 · 小天地</span><button class="engine-badge" popovertarget="engine-popover" aria-live="polite" hidden><span></span><span></span></button><button class="quiet" id="focus-toggle" aria-pressed="false">专注棋盘</button></div>
   <div class="board-area"><div class="board-wrap"><div id="board" aria-label="围棋棋盘画布"></div></div><div id="mark-tools" role="group" aria-label="棋盘标记工具" hidden></div></div>
 
   <section id="teacher" hidden aria-label="互动课程">
@@ -28,9 +28,9 @@
       <small id="course-warning" role="status"></small>
     </div>
   </section>
-  <div class="position-ribbon"><button class="quiet" data-pen-toggle>标记</button><button class="quiet" id="ask-coach" aria-controls="coach" aria-expanded="false">问小弈</button><button class="quiet" id="territory-open" hidden>看地盘</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂这块棋 ↗</button></div>
+  <div class="position-ribbon"><button class="quiet" data-pen-toggle>标记</button><button class="quiet" id="ask-coach" aria-controls="coach" aria-expanded="false">问小弈</button><button class="quiet" id="territory-open" hidden>看地盘</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂<span class="insight-extra">这块棋</span> ↗</button></div>
   <section id="coach" aria-label="小弈围棋老师" hidden>
-    <header><strong>小弈</strong><small id="coach-engine">本机讲解</small><button id="coach-page" hidden aria-label="下一页讲解"></button><button id="coach-guide" hidden title="按讲解顺序定位棋子和落点">演示</button><button id="coach-ask" aria-controls="coach-tools coach-form" aria-expanded="false">更多</button><button id="coach-read" hidden>朗读</button><button id="coach-close" aria-label="收起小弈">收起</button></header>
+    <header><strong>小弈</strong><button class="engine-badge" popovertarget="engine-popover" aria-live="polite" hidden><span></span><span></span></button><small id="coach-engine">本机讲解</small><button id="coach-page" hidden aria-label="下一页讲解"></button><button id="coach-guide" hidden title="按讲解顺序定位棋子和落点">演示</button><button id="coach-ask" aria-controls="coach-tools coach-form" aria-expanded="false">更多</button><button id="coach-read" hidden>朗读</button><button id="coach-close" aria-label="收起小弈">收起</button></header>
     <div id="territory-panel" hidden>
       <div><strong>地盘预测</strong> <small id="territory-phase"></small></div>
       <div id="territory-legend"><i></i> 黑方　<i></i> 白方　<span>◎ 变化区</span>　仅供参考</div>
@@ -64,6 +64,10 @@
   <div id="fps-panels" hidden aria-label="性能监控图表"></div><p id="fps-reading" hidden></p><p id="status" role="status" aria-live="polite">点击棋盘交叉点，落下第一颗棋子。</p>
  </section>
 </main>
+<section id="engine-popover" popover aria-label="引擎运行详情">
+  <header><strong>引擎运行详情</strong><button popovertarget="engine-popover" popovertargetaction="hide">关闭</button></header>
+  <p id="engine-detail"></p>
+</section>
 <dialog id="course-list" aria-labelledby="course-list-title">
 <div class="dialog-head"><h2 id="course-list-title">选择课程</h2><button data-close autofocus aria-label="关闭课程目录">✕</button></div>
 <div id="catalog-tabs" role="group" aria-label="课程分类"><button id="by-stage" aria-pressed="true">分阶段学习</button><button id="by-topic" aria-pressed="false">专项练习</button></div>
