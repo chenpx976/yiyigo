@@ -221,10 +221,10 @@ function inspect(i: number) {
             ? "叉号标记的是合法落子后会被提走的棋子。"
             : "这是单手变化的准确气数；后续征子、死活尚未搜索。");
 }
-function update(animate = false,engine?:string,reply?:Recommendation) {
+function update(animate = false,engine?:string,reply?:Recommendation,analysis?:Advice) {
   marks.sync(game);
   board.render(game, selected, animate, !review);
-  coach.sync(game,selected,!review&&opponent==="bot",!!lessonReturn||(review&&!kifu),engine,reply);
+  coach.sync(game,selected,!review&&opponent==="bot",!!lessonReturn||(review&&!kifu),engine,reply,analysis);
   get("eye-lesson-note").hidden=lessonStep>=0;
   get("lesson-line-start").hidden=!lessonReturn||lessonStep>=0;
   get("lesson-line-controls").hidden=!lessonReturn||lessonStep<0;
@@ -296,7 +296,7 @@ function activate(i: number) {
   if (worker || (opponent === "bot" && game.turn === 2)) return;
   move(i);
 }
-function move(i: number | null,engine?:string,reply?:Recommendation) {
+function move(i: number | null,engine?:string,reply?:Recommendation,analysis?:Advice) {
   const before = game.captures[game.turn],
     color = game.turn,
     error = game.play(i);
@@ -306,7 +306,7 @@ function move(i: number | null,engine?:string,reply?:Recommendation) {
   }
   selected = -1;
   if(i!==null)ping();
-  update(true,engine,reply);
+  update(true,engine,reply,analysis);
   persist();
   const captured = game.captures[color] - before;
   if (game.ended) {
@@ -347,7 +347,7 @@ function scheduleBot() {
   }
   try {
     worker = takeWorker();
-    botTimer=setTimeout(()=>failBot("陪练响应超时，已切换双人，可继续落子。"),profiles.play.level==="b15"?70000:30000);
+    botTimer=setTimeout(()=>failBot("陪练响应超时，已切换双人，可继续落子。"),profiles.play.level==="b20"?130000:profiles.play.level==="b15"?70000:30000);
   } catch {
     failBot("浏览器未能启动陪练，已切换双人。");
     return;
@@ -369,11 +369,11 @@ function scheduleBot() {
     releaseWorker(worker!);
     worker=null;
     cancelBot();
-    move(event.data.move,engineLabel(event.data.engine,profiles.play.level),event.data.response);
+    move(event.data.move,engineLabel(event.data.engine,profiles.play.level),event.data.response,event.data);
   };
   worker.onerror = e => {reportEngineError(e.message,profiles.play.level);failBot("浏览器未能启动陪练，已切换双人。")};
   worker.postMessage({
-    id,...profiles.play,base:new URL(import.meta.env.BASE_URL,document.baseURI).href,
+    id,bot:true,...profiles.play,base:new URL(import.meta.env.BASE_URL,document.baseURI).href,
     position: {
       n: game.n,
       board: game.board,

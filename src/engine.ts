@@ -112,8 +112,7 @@ export class Go {
         this.board = old;
         return "禁入点：落子后没有气";
       }
-      const position = this.board.join("");
-      if (this.history.some((h) => h.board.join("") === position)) {
+      if (this.history.some((h) => h.board[i] === color && h.board.every((cell,k)=>cell===this.board[k]))) {
         this.board = old;
         return "打劫：不能立即还原先前局面";
       }

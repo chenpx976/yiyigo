@@ -1,6 +1,8 @@
-import loader from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?url";
-import * as ort from "onnxruntime-web/wasm";
-import runtime from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url";
+import { rave } from "./rave";
+import type { Estimate } from "./kata";
+import loader from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs?url";
+import * as ort from "onnxruntime-web/webgpu";
+import runtime from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url";
 import { chooseMove, restorePosition } from "./position";
 import type { PositionData } from "./position";
 import { features, search } from "./kata";
@@ -14,30 +16,107 @@ ort.env.wasm.wasmPaths = {
 };
 const networks: Record<Level, Network[]> = {
   local: [],
+  rave: [],
   b6: ["b6"],
   b10: ["b10", "b6"],
   b15: ["b15", "b10", "b6"],
+  b20: ["b20", "b15", "b10", "b6"],
 };
-let cached: { model: Network; session: ort.InferenceSession } | undefined;
+type Session = {
+  model: Network;
+  session: ort.InferenceSession;
+  backend: "WebGPU" | "WASM";
+};
+let cached: Session | undefined;
+let gpuFailed = false;
 
-async function load(model: Network, base: string, timeout: number) {
-  if (cached?.model === model) return cached.session;
-  const response = await fetch(new URL("ai/g170-" + model + "-v1.onnx", base), {
+async function load(
+  model: Network,
+  base: string,
+  timeout: number,
+): Promise<Session> {
+  if (cached?.model === model) return cached;
+  const response = await fetch(new URL("ai/g170-" + model + "-v2.onnx", base), {
     signal: AbortSignal.timeout(timeout),
   });
   if (!response.ok)
     throw Error(
       "模型请求失败 HTTP " + response.status + " " + response.statusText,
     );
-  const session = await ort.InferenceSession.create(
-    await response.arrayBuffer(),
-    {
-      executionProviders: ["wasm"],
-    },
-  );
   await cached?.session.release();
-  cached = { model, session };
-  return session;
+  cached = undefined;
+  const bytes = await response.arrayBuffer();
+  if (!gpuFailed && "gpu" in navigator) {
+    try {
+      const gpu = navigator.gpu as {
+        requestAdapter(): Promise<{ isFallbackAdapter?: boolean } | null>;
+      };
+      const adapter = await gpu.requestAdapter();
+      if (adapter && !adapter.isFallbackAdapter) {
+        const session = await ort.InferenceSession.create(bytes, {
+          executionProviders: ["webgpu"],
+        });
+        return (cached = { model, session, backend: "WebGPU" });
+      }
+    } catch (e) {
+      gpuFailed = true;
+      console.warn("WebGPU 初始化失败", e);
+    }
+  }
+  return (cached = {
+    model,
+    session: await ort.InferenceSession.create(bytes, {
+      executionProviders: ["wasm"],
+    }),
+    backend: "WASM",
+  });
+}
+
+async function evaluate(
+  session: ort.InferenceSession,
+  games: Go[],
+  komi: number,
+): Promise<Estimate[]> {
+  const n = games[0].n,
+    area = n * n,
+    b = games.length,
+    x = n - 14;
+  const board = new Float32Array(b * 22 * area),
+    rules = new Float32Array(b * 19);
+  games.forEach((g, i) => {
+    const input = features(g, komi);
+    board.set(input.board, i * 22 * area);
+    rules.set(input.rules, i * 19);
+  });
+  const scalar = (v: number) => new ort.Tensor("float32", [v], [1]);
+  const out = await session.run({
+    board: new ort.Tensor("float32", board, [b, 22, n, n]),
+    rules: new ort.Tensor("float32", rules, [b, 19]),
+    size: scalar(x / 10),
+    quadratic: scalar((x * x) / 100 - 0.1),
+  });
+  return games.map((g, i) => {
+    const win = Number(out.win.data[3 * i]),
+      lead = Number(out.score.data[4 * i]) * 20;
+    const policy = (out.policy.data as Float32Array).slice(
+      i * (area + 1),
+      (i + 1) * (area + 1),
+    );
+    const ownership = (out.ownership.data as Float32Array).slice(
+      i * area,
+      (i + 1) * area,
+    );
+    if (
+      !Number.isFinite(win + lead) ||
+      !policy.every(Number.isFinite) ||
+      ownership.length !== area ||
+      !ownership.every(Number.isFinite)
+    )
+      throw Error("模型输出异常");
+    // KataGo evaluates from the side to move. Always send Black-positive maps.
+    if (g.turn === 2) for (let j = 0; j < area; j++) ownership[j] *= -1;
+    return { policy, win, lead, ownership };
+  });
 }
 
 async function recommend(
@@ -47,59 +126,61 @@ async function recommend(
   komi: number,
   played?: number | null,
   depth?: Depth,
+  bot = false,
 ): Promise<Advice> {
+  if (level === "local") return { move: chooseMove(game), engine: level };
+  if (level === "rave") return rave(game, depth, komi);
   const models = networks[level];
-  const deadline = performance.now() + (level === "b15" ? 55000 : 24000);
+  const deadline =
+    performance.now() +
+    (level === "b20" ? 110000 : level === "b15" ? 55000 : 24000);
   const errors: string[] = [];
   for (const [i, model] of models.entries()) {
+    const reserve = 4000 * (models.length - i - 1);
+    const limit = model === "b20" ? 85000 : model === "b15" ? 35000 : 12000;
     try {
-      const reserve = 4000 * (models.length - i - 1);
-      const remaining = Math.floor(deadline - performance.now()) - reserve;
-      const limit = model === "b15" ? 35000 : 12000;
-      const session = await load(
-        model,
-        base,
-        Math.max(0, Math.min(limit, remaining)),
-      );
-      const result = await search(
-        game,
-        async (g) => {
-          const { board, rules } = features(g, komi);
-          const x = g.n - 14;
-          const scalar = (v: number) => new ort.Tensor("float32", [v], [1]);
-          const out = await session.run({
-            board: new ort.Tensor("float32", board, [1, 22, g.n, g.n]),
-            rules: new ort.Tensor("float32", rules, [1, 19]),
-            size: scalar(x / 10),
-            quadratic: scalar((x * x) / 100 - 0.1),
-          });
-          const win = Number(out.win.data[0]),
-            lead = Number(out.score.data[0]) * 20;
-          const policy = out.policy.data as Float32Array;
-          if (!Number.isFinite(win + lead) || !policy.every(Number.isFinite))
-            throw Error("模型输出异常");
-          return { policy, win, lead };
-        },
-        model,
-        komi,
-        played,
-        depth,
-      );
-      return { ...result, warning: errors.join("\n") };
+      for (;;) {
+        const remaining = Math.floor(deadline - performance.now()) - reserve;
+        const { session, backend } = await load(
+          model,
+          base,
+          Math.max(0, Math.min(limit, remaining)),
+        );
+        const run = (games: Go[]) => evaluate(session, games, komi);
+        try {
+          const batch = {
+            size: backend === "WebGPU" ? (game.n === 19 ? 4 : 8) : 2,
+            run,
+          };
+          const result = await search(
+            game,
+            async (g) => (await run([g]))[0],
+            model,
+            komi,
+            played,
+            depth,
+            batch,
+            bot,
+          );
+          return { ...result, backend, warning: errors.join("\n") };
+        } catch (e) {
+          if (backend !== "WebGPU") throw e;
+          gpuFailed = true;
+          cached = undefined;
+          await session.release().catch(() => {});
+          console.warn("WebGPU 推理中断，改用 WASM", e);
+        }
+      }
     } catch (e) {
       errors.push("KataGo " + model + " · " + String(e));
-      console.warn("KataGo", model, String(e));
     }
   }
-  return {
-    move: chooseMove(game),
-    engine: "local",
-    warning: errors.join("\n"),
-  };
+  return { ...rave(game, "quick", komi), warning: errors.join("\n") };
 }
 
 interface Request {
   id: number;
+  bot?: boolean;
   position: PositionData;
   level?: Level;
   depth?: Depth;
@@ -117,6 +198,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       komi,
       data.played,
       data.depth,
+      data.bot,
     );
     self.postMessage({ id, ...advice });
   } catch (error) {

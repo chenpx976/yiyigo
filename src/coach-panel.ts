@@ -1,3 +1,4 @@
+import { territoryLesson, TerritoryView } from "./territory";
 import type { Profile } from "./preferences";
 import {
   Narrator,
@@ -36,7 +37,11 @@ const el = (id: string) => document.getElementById(id)!;
 export function engineLabel(actual: Level, requested: string) {
   return (
     (actual === requested ? "" : "已降级 · ") +
-    (actual === "local" ? "本地规则" : "KataGo " + actual)
+    (actual === "local"
+      ? "本地规则"
+      : actual === "rave"
+        ? "RAVE 模拟"
+        : "KataGo " + actual)
   );
 }
 function recommendation(
@@ -66,6 +71,22 @@ interface Context {
 
 export class CoachPanel {
   private game!: Go;
+  private territory = new TerritoryView((g) => this.ctx.show(g, -1));
+  private mapCue?: {
+    start: number;
+    end: number;
+    map: NonNullable<Advice["territory"]>;
+    changed: Set<number>;
+  };
+  private offerTerritory(analysis: Advice | undefined) {
+    const map = analysis?.territory;
+    if (!map) return;
+    const { text, changed } = territoryLesson(this.game, map);
+    this.territory.bind(this.game, map, text, analysis?.backend ?? "KataGo");
+    const start = this.cues.view?.text.indexOf(text) ?? -1;
+    if (start >= 0 && changed.size)
+      this.mapCue = { start, end: start + text.length, map, changed };
+  }
   private selected = -1;
   private cues = new CoachCues();
   private panel = el("coach");
@@ -78,7 +99,12 @@ export class CoachPanel {
   // Key it by the actual move, never by a reusable turn number.
   private replies = new WeakMap<
     HistoryEntry,
-    { engine: string; response?: Recommendation; profile: Profile }
+    {
+      engine: string;
+      response?: Recommendation;
+      profile: Profile;
+      analysis?: Advice;
+    }
   >();
   private bot = false;
   private busy = false;
@@ -136,6 +162,7 @@ export class CoachPanel {
     const running = this.playback;
     if (!running) return;
     this.playback = undefined;
+    this.territory.erase();
     running.narrator.stop();
     el("coach-read").textContent = "朗读";
     el("coach-guide").textContent = "演示";
@@ -188,6 +215,16 @@ export class CoachPanel {
             (beat.local ? "本机示例" : "试演") + " · 第 " + beat.step + " 手";
         }
         this.cues.highlight(beat.index);
+        const cue = this.mapCue;
+        if (
+          cue &&
+          !beat.step &&
+          beat.index !== undefined &&
+          beat.index >= cue.start &&
+          beat.index < cue.end
+        )
+          this.territory.draw(this.game, cue.map.after, cue.changed);
+        else this.territory.erase();
         if (continuous) {
           const caption = el("coach-caption");
           caption.hidden = false;
@@ -302,7 +339,8 @@ export class CoachPanel {
         !document.querySelector("dialog[open]") &&
         !this.panel.hidden
       ) {
-        if (this.playback || this.advance) this.stopSpeech();
+        if (this.territory.active) this.territory.close();
+        else if (this.playback || this.advance) this.stopSpeech();
         else if (this.trial) this.defaultNote();
         else this.close();
       }
@@ -363,6 +401,8 @@ export class CoachPanel {
   }
 
   private clear() {
+    this.territory.clear();
+    this.mapCue = undefined;
     el("coach-ask").setAttribute("aria-expanded", "false");
     el("coach-ask").textContent = "更多";
     this.analyzingRecord = false;
@@ -391,7 +431,11 @@ export class CoachPanel {
     el("coach-actions").replaceChildren();
   }
   private restore() {
-    const repaint = this.pinned || this.trial || this.playback?.preview;
+    const repaint =
+      this.territory.active ||
+      this.pinned ||
+      this.trial ||
+      this.playback?.preview;
     this.clear();
     if (repaint) this.ctx.show(this.game, this.selected);
     this.pinned = false;
@@ -417,6 +461,7 @@ export class CoachPanel {
     disabled: boolean,
     engine?: string,
     reply?: Recommendation,
+    analysis?: Advice,
   ) {
     this.clear();
     this.pinned = false;
@@ -429,6 +474,7 @@ export class CoachPanel {
       this.replies.set(last, {
         engine,
         response: reply,
+        analysis,
         profile: this.ctx.profile(),
       });
     this.engine = this.currentReply()?.engine ?? "本机讲解";
@@ -500,9 +546,21 @@ export class CoachPanel {
         ? `看看 ${anchor} 这 ${risk.stones.size} 颗黑子，只剩一口气。怎么才能保住它们？`
         : `白棋 ${anchor} 这一块只剩一口气。你能找到最后的空点吗？`
       : observation(g);
-    if (stage === "ask")
-      this.note(context + "\n" + prompt, this.engine, undefined, true);
-    else if (stage === "try") {
+    if (stage === "ask") {
+      const analysis = this.currentReply()?.analysis;
+      const change =
+        analysis?.territory && territoryLesson(g, analysis.territory);
+      this.note(
+        context +
+          (change?.changed.size ? "\n" + change.text : "") +
+          "\n" +
+          prompt,
+        this.engine,
+        undefined,
+        true,
+      );
+      this.offerTerritory(analysis);
+    } else if (stage === "try") {
       this.note(
         prompt + "\n点一个空点试走，确认后才落子。",
         "试走 · 不计入棋局",
@@ -726,7 +784,11 @@ export class CoachPanel {
       const w = (this.pending = this.ctx.worker());
       this.alarm = setTimeout(
         fallback,
-        profile.level === "b15" ? 70000 : 30000,
+        profile.level === "b20"
+          ? 130000
+          : profile.level === "b15"
+            ? 70000
+            : 30000,
       );
       w.onerror = () => {
         if (this.pending === w) fallback();
@@ -739,8 +801,10 @@ export class CoachPanel {
         this.ctx.release(w);
         const { move, reply, engine, lead, win } = data;
         const name = engineLabel(engine, profile.level);
+        const change = data.territory && territoryLesson(g, data.territory);
+        const area = change?.changed.size ? " " + change.text : "";
         const title =
-          (recordText ? recordText + "\n小弈建议 · " : "") +
+          (recordText ? recordText + area + "\n小弈建议 · " : area) +
           side(g.turn) +
           (move === null ? "棋可考虑" : "棋可试 " + coord(move, g.n) + "。");
         const actual = played == null ? "停一手" : coord(played, g.n);
@@ -767,6 +831,7 @@ export class CoachPanel {
         const next = recordText && this.advance;
         if (compare) this.demo(g, [], text, name, 0, suggestion);
         else this.note(text, name, suggestion);
+        if (!compare) this.offerTerritory(data);
         if (recordText) this.recordActions();
         if (next) this.playRecord(next);
         if (demonstrate && suggestion) this.read(false);
@@ -805,7 +870,7 @@ export class CoachPanel {
           else if (!recordText) this.action("形势估计", estimatePosition);
         } else if (showEstimate)
           this.cues.show({
-            text: text + "启蒙规则不估算胜率，请在设置中选择 KataGo。",
+            text: text + "当前引擎不估算胜率，请在设置中选择 KataGo。",
             game: g,
             suggestion,
           });

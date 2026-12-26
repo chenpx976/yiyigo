@@ -45,7 +45,7 @@ async function setup(t, dev = false) {
 }
 
 test(
-  "bundled KataGo runs all three networks on all board sizes",
+  "bundled KataGo runs all four networks on all board sizes",
   { timeout: 60000 },
   async (t) => {
     const p = await setup(t);
@@ -54,7 +54,7 @@ test(
         const worker = new Worker("./assets/" + file, { type: "module" });
         const out = [];
         for (const n of [9, 13, 19])
-          for (const level of ["b6", "b10", "b15"]) {
+          for (const level of ["b6", "b10", "b15", "b20"]) {
             const position = {
               board: Array(n * n).fill(0),
               turn: 1,
@@ -71,6 +71,7 @@ test(
                 position,
                 id: 1,
                 level,
+                depth: level === "b20" ? "quick" : "standard",
                 base: location.href,
               });
             });
@@ -82,6 +83,8 @@ test(
       readdirSync("dist/assets").find((x) => x.startsWith("bot.worker")),
     );
     for (const r of results) {
+      assert.ok(r.batchSize > 1);
+      assert.equal(Object.keys(r.territory.after).length, r.n * r.n);
       assert.equal(r.engine, r.level, JSON.stringify(r));
       assert.ok(Number.isInteger(r.move) && r.move >= 0 && r.move < r.n * r.n);
       assert.ok(
@@ -206,7 +209,7 @@ test(
     await startBot(p, "b10");
     await p.locator(".intersection").nth(40).click();
     await p.waitForSelector('#board[data-stone-count="2"]');
-    assert.match(await p.innerText("#coach-engine"), /降级.*本地规则/);
+    assert.match(await p.innerText("#coach-engine"), /降级.*RAVE/);
     await p.click('.header-tools [data-dialog="settings-dialog"]');
     assert.match(await p.innerText("#engine-error"), /b10/);
     await p.click("#engine-download");

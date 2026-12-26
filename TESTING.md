@@ -1,3 +1,11 @@
+# 批量推理、RAVE 和地盘变化（2026-12-26）
+
+在 Mac 的 Chromium 上以 Metal 运行 WebGPU。用构建后的真实 Worker 检查 b6、b10、b15、b20 的 9、13、19 路空盘，均返回合法着法与完整归属数组。一次快速档抽样中 b20 首次加载和 9 路推理合计约 4.1 秒，复用会话的 19 路 24 次搜索约 432 毫秒，每批最多 4 个局面。RAVE 19 路快速档在约 240 毫秒完成 17 次模拟。未测实体 iPhone 的 Safari、持续耗电、发热或棋力段位。
+
+在 /offline/ 子路径 [下载并试算 b20](artifacts/b20-ready.png)，断网刷新后仍可对局。[小弈讲解](artifacts/ownership-coach.png)可切换[落子前](artifacts/ownership-before.png)和[落子后](artifacts/ownership-after.png)，退出还原实战，存档不变。检查了[短屏](artifacts/ownership-small.png)、[名局第 92 手](artifacts/ownership-record.png)。另用本机中文语音以 1.5 倍速度播放，[讲到 R16](artifacts/ownership-spoken.png)时绿圈标出 8 个空点，暂停后标记清空。浏览器静音，未评价发音。Pixi 测试页快速落子与撤销后，李世石对 AlphaGo 第一局第 180 手画布截图与升级前一致。
+
+npm run check 通过 299 项单元测试和生产构建。浏览器回归 22 项初跑通过 21 项，发现 b6 标准档批次只有 1，调整后串行与并行测试中抽取的 5 项复测全部通过。可用 REQUIRE_GPU=1 node --test browser/territory.test.mjs 检查 WebGPU 是否实际启用。
+
 # 手机陪练、试走与名局播放器（2026-12-26）
 
 [陪练](artifacts/coach-play-390.png)与[横屏](artifacts/coach-play-844.png)在 10 种 Chromium 视口检查棋盘、讲解与操作是否同屏，最小竖屏 320 × 568。长讲解按整行翻页。[试走](artifacts/coach-rehearse.png)中点已占位置会提示重选，换点和取消都不改存档，确认后才触发陪练应手。触摸测试另检查了演示暂停后恢复原局。

@@ -28,9 +28,19 @@
       <small id="course-warning" role="status"></small>
     </div>
   </section>
-  <div class="position-ribbon"><button class="quiet" data-pen-toggle>标记</button><button class="quiet" id="ask-coach" aria-controls="coach" aria-expanded="false">问小弈</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂这块棋 ↗</button></div>
+  <div class="position-ribbon"><button class="quiet" data-pen-toggle>标记</button><button class="quiet" id="ask-coach" aria-controls="coach" aria-expanded="false">问小弈</button><button class="quiet" id="territory-open" hidden>看地盘</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂这块棋 ↗</button></div>
   <section id="coach" aria-label="小弈围棋老师" hidden>
     <header><strong>小弈</strong><small id="coach-engine">本机讲解</small><button id="coach-page" hidden aria-label="下一页讲解"></button><button id="coach-guide" hidden title="按讲解顺序定位棋子和落点">演示</button><button id="coach-ask" aria-controls="coach-tools coach-form" aria-expanded="false">更多</button><button id="coach-read" hidden>朗读</button><button id="coach-close" aria-label="收起小弈">收起</button></header>
+    <div id="territory-panel" hidden>
+      <div><strong>地盘预测</strong> <small id="territory-phase"></small></div>
+      <div id="territory-legend"><i></i> 黑方　<i></i> 白方　<span>◎ 变化区</span>　仅供参考</div>
+      <p id="territory-note" role="status"></p>
+      <div id="territory-meter" hidden><div>偏黑<span>绿圈内的地盘倾向</span>偏白</div>
+        <div class="territory-scale"><span>落子前</span><i></i></div>
+        <div class="territory-scale"><span>落子后</span><i></i></div>
+      </div>
+      <div><button id="territory-swap">看落子前</button><button id="territory-close">回到讲解</button></div>
+    </div>
     <div id="coach-caption" hidden></div><div id="coach-copy"><div id="coach-note" aria-live="polite"></div></div>
     <div id="coach-actions"></div>
     <div id="coach-tools">
@@ -91,7 +101,7 @@
    <div id="engine-state" role="status" class="fine"></div>
    <div id="engine-error" role="alert"></div>
  </section>
-  <p class="pref-hint">首次使用自动下载，两个模式共用已下载的模型。加载失败时，小弈会尝试更轻的引擎。</p>
+  <p class="pref-hint">优先使用 WebGPU，无法启用时切换到 WASM。首次使用自动下载，两个模式共用已下载的模型。加载失败时，小弈会尝试更轻的引擎。</p>
  </div>
  <div id="general-settings" hidden>
   <h3>棋盘提示</h3>

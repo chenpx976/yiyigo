@@ -7,9 +7,11 @@ export type Opponent = "human" | "bot";
 
 const levels = {
   local: ["启蒙", "本机规则，练习吃子"],
+  rave: ["新手", "RAVE · 离线模拟"],
   b6: ["轻练", "KataGo b6 · 响应快"],
   b10: ["进阶", "KataGo b10 · 均衡"],
   b15: ["挑战", "KataGo b15 · 较耗电"],
+  b20: ["深研", "KataGo b20 · 高性能"],
 } satisfies Record<Level, string[]>;
 const depths = {
   quick: "快速",

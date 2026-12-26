@@ -1,5 +1,5 @@
-import loader from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?url";
-import runtime from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url";
+import loader from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs?url";
+import runtime from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url";
 import type { Advice, Level } from "./kata";
 import { Go } from "./engine";
 
@@ -43,7 +43,7 @@ function files(model: string) {
     {
       name: "模型 " + model,
       size: __ENGINE_BYTES__[model],
-      url: new URL("ai/g170-" + model + "-v1.onnx", base).href,
+      url: new URL("ai/g170-" + model + "-v2.onnx", base).href,
     },
   ];
 }
@@ -108,7 +108,7 @@ async function download(cache: Cache, model: string, retry: boolean) {
 
 // A real inference checks that the selected network works, even when fallback succeeds.
 function verify(worker: Worker, model: string) {
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const alarm = setTimeout(() => reject(Error("引擎验证超时")), 45000);
     worker.onerror = (e) => {
       clearTimeout(alarm);
@@ -120,10 +120,11 @@ function verify(worker: Worker, model: string) {
       clearTimeout(alarm);
       if (data.engine !== model || data.error)
         reject(Error(data.error || data.warning || "引擎验证失败"));
-      else resolve();
+      else resolve(data.backend ?? "");
     };
     worker.postMessage({
       id: 0,
+      depth: "quick",
       level: model,
       base: base.href,
       position: new Go(9),
@@ -148,9 +149,14 @@ export function setupEngineDownload(
     const id = ++generation;
     progress.hidden = true;
     error.textContent = "";
-    button.hidden = model === "local";
+    button.hidden = model === "local" || model === "rave";
     button.textContent = "下载引擎";
-    state.textContent = button.hidden ? "本地规则无需下载。" : "";
+    state.textContent =
+      model === "rave"
+        ? "内置蒙特卡洛模拟，无需下载。思考越深，模拟次数越多。"
+        : button.hidden
+          ? "本地规则无需下载。"
+          : "";
     if (button.hidden) return;
     const mb = files(model).reduce((s, f) => s + f.size, 0) / 1e6;
     state.textContent =
@@ -191,11 +197,11 @@ export function setupEngineDownload(
       await download(await caches.open(cacheKey), model, retry);
       state.textContent = "下载完成，正在验证 KataGo " + model + "…";
       worker = take();
-      await verify(worker, model);
+      const backend = await verify(worker, model);
       release(worker);
       error.textContent = "";
       failures.delete(model);
-      state.textContent = "KataGo " + model + " 已保存，试算通过";
+      state.textContent = "KataGo " + model + " 已保存，试算通过 · " + backend;
       button.textContent = "验证引擎";
     } catch (e) {
       worker?.terminate();

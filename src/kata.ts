@@ -2,12 +2,20 @@ import { Go } from "./engine";
 import type { Cell, Color } from "./engine";
 import { groups, restorePosition } from "./position";
 
-export type Network = "b6" | "b10" | "b15";
-export type Level = "local" | Network;
+export type Network = "b20" | "b6" | "b10" | "b15";
+export type Level = "rave" | "local" | Network;
 export type Depth = "quick" | "standard" | "deep";
 
 // Time limits apply to tree exploration after evaluating the root position.
-const budgets: Record<Network, Record<Depth, { visits: number; ms: number }>> = {
+const budgets: Record<
+  Network,
+  Record<Depth, { visits: number; ms: number }>
+> = {
+  b20: {
+    quick: { visits: 24, ms: 850 },
+    standard: { visits: 128, ms: 3200 },
+    deep: { visits: 512, ms: 8500 },
+  },
   b6: {
     quick: { visits: 2, ms: 120 },
     standard: { visits: 4, ms: 240 },
@@ -29,7 +37,12 @@ export interface Recommendation {
   moves: (number | null)[];
   ratings: { point: number; score: number }[];
 }
+export type Territory = { before?: Float32Array; after: Float32Array };
 export interface Advice {
+  territory?: Territory;
+  backend?: "WebGPU" | "WASM";
+  visits?: number;
+  batchSize?: number;
   suggestion?: Recommendation;
   response?: Recommendation;
   move: number | null;
@@ -156,12 +169,15 @@ export function features(g: Go, komi: number) {
   return { board, rules };
 }
 
-interface Estimate {
+export interface Estimate {
+  ownership?: Float32Array;
   policy: Float32Array;
   win: number;
   lead: number;
 }
 interface Edge {
+  ownership?: Float32Array;
+  reserved?: boolean;
   point: number | null;
   prior: number;
   visits: number;
@@ -226,47 +242,91 @@ export async function search(
   komi: number,
   played?: number | null,
   depth: Depth = "standard",
+  batch?: { size: number; run: (games: Go[]) => Promise<Estimate[]> },
+  bot = false,
 ): Promise<Advice> {
   const root = await evaluate(game);
   const edges = expand(game, root.policy);
   const budget = budgets[engine][depth];
   const deadline = performance.now() + budget.ms;
-  for (let visit = 0; visit < budget.visits; visit++) {
-    const g = restorePosition(game);
-    const path: Edge[] = [];
-    let options = edges;
-    let value: number;
-    for (;;) {
-      const factor =
-        1.45 * Math.sqrt(1 + options.reduce((s, e) => s + e.visits, 0));
-      const score = (e: Edge) =>
-        (e.visits ? e.total / e.visits : 0.5) +
-        (factor * e.prior) / (1 + e.visits);
-      const edge = options.reduce((a, b) => (score(a) >= score(b) ? a : b));
-      if (g.play(edge.point)) throw Error("非法搜索分支");
-      path.push(edge);
-      if (g.ended) {
-        const totals = g.score(komi);
-        value =
-          totals[g.turn] === totals[3 - g.turn]
-            ? 0.5
-            : Number(totals[g.turn] > totals[3 - g.turn]);
-        break;
+  let visits = 0,
+    batchSize = 0;
+  while (visits < budget.visits) {
+    const pending: { g: Go; path: Edge[]; terminal?: number }[] = [];
+    const limit = Math.min(
+      batch?.size ?? 1,
+      budget.visits - visits,
+      Math.max(1, Math.ceil(budget.visits / 3)),
+    );
+    for (let k = 0; k < limit; k++) {
+      const g = restorePosition(game),
+        path: Edge[] = [];
+      let options = edges;
+      for (;;) {
+        const factor =
+          1.45 * Math.sqrt(1 + options.reduce((s, e) => s + e.visits, 0));
+        const score = (e: Edge) =>
+          e.reserved
+            ? -Infinity
+            : (e.visits ? e.total / e.visits : 0.5) +
+              (factor * e.prior) / (1 + e.visits);
+        const edge = options.reduce((a, b) => (score(a) >= score(b) ? a : b));
+        if (edge.reserved) {
+          for (const parent of path) parent.visits--;
+          break;
+        }
+        if (g.play(edge.point)) throw Error("非法搜索分支");
+        path.push(edge);
+        // Reserve a visit with zero reward while sibling leaves are gathered.
+        edge.visits++;
+        if (g.ended) {
+          const totals = g.score(komi);
+          pending.push({
+            g,
+            path,
+            terminal:
+              totals[1] === totals[2]
+                ? 0.5
+                : Number(totals[g.turn] > totals[3 - g.turn]),
+          });
+          break;
+        }
+        if (!edge.children) {
+          edge.reserved = true;
+          pending.push({ g, path });
+          break;
+        }
+        options = edge.children;
       }
-      if (!edge.children) {
-        const next = await evaluate(g);
+    }
+    const leaves = pending
+      .filter((p) => p.terminal === undefined)
+      .map((p) => p.g);
+    batchSize = Math.max(batchSize, leaves.length);
+    const results =
+      leaves.length === 0
+        ? []
+        : batch
+          ? await batch.run(leaves)
+          : [await evaluate(leaves[0])];
+    let index = 0;
+    for (const { g, path, terminal } of pending) {
+      const edge = path.at(-1)!;
+      let value = terminal;
+      if (value === undefined) {
+        const next = results[index++];
+        edge.reserved = false;
         edge.lead = -next.lead;
+        if (path.length === 1) edge.ownership = next.ownership;
         edge.children = expand(g, next.policy);
         value = next.win;
-        break;
       }
-      options = edge.children;
+      for (const e of path.reverse()) {
+        value = 1 - value;
+        e.total += value;
+      }
     }
-    for (const edge of path.reverse()) {
-      value = 1 - value;
-      edge.visits++;
-      edge.total += value;
-    }
+    visits += pending.length;
     if (performance.now() >= deadline) break;
   }
   const choice = best(edges);
@@ -284,8 +344,26 @@ export async function search(
       difference = choice.lead - actualLead;
     }
   }
+  let territory: Territory | undefined;
+  if (root.ownership) {
+    if (bot) {
+      if (choice.ownership)
+        territory = { before: root.ownership, after: choice.ownership };
+    } else {
+      const prior = restorePosition(game);
+      prior.undo();
+      const before =
+        game.history.length && played === undefined
+          ? (await evaluate(prior)).ownership
+          : undefined;
+      territory = { before, after: root.ownership };
+    }
+  }
   return {
     engine,
+    visits,
+    batchSize,
+    territory,
     difference,
     move: choice.point,
     suggestion: recommendation(edges),
