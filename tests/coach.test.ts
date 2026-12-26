@@ -152,3 +152,29 @@ test("the next exchange does not keep replaying an unrelated old atari", () => {
   assert.notEqual(responsePlan(g).point, 49);
   assert.equal(responsePlan(g, 49).point, 49);
 });
+
+test("recommendation grades and continuation belong to the same legal position", async () => {
+  const g = position();
+  const advice = await search(
+    g,
+    async (state) => {
+      const policy = new Float32Array(82).fill(-8);
+      policy[state.turn === 1 ? 49 : 50] = 4;
+      policy[1] = 3;
+      policy[2] = 2;
+      return { policy, win: 0.5, lead: 0 };
+    },
+    "b6",
+    7.5,
+  );
+  for (const line of [advice.suggestion, advice.response]) {
+    assert.ok(line);
+    assert.equal(line.ratings[0].point, line.moves[0]);
+    assert.equal(line.ratings[0].score, 100);
+    for (const { point, score } of line.ratings) {
+      assert.equal(g.board[point], 0);
+      assert.ok(score >= 0 && score <= 100 && Number.isInteger(score));
+    }
+    assert.equal(g.play(line.moves[0]), null);
+  }
+});

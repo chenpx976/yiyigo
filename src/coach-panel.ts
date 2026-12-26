@@ -1,3 +1,9 @@
+import {
+  Narrator,
+  chineseVoice,
+  narration,
+  type Presentation,
+} from "./coach-playback";
 import { reportEngineError } from "./engine-download";
 import { CoachCues } from "./coach-cues";
 import "./coach.css";
@@ -6,6 +12,7 @@ import { cutCandidates } from "./tactical-hints";
 import {
   beforeMove,
   commentary,
+  recordCommentary,
   turnLesson,
   observation,
   countLiberties,
@@ -16,8 +23,13 @@ import {
 } from "./coach";
 import { coord, restorePosition } from "./position";
 import { indexOfPoint } from "./lessons/course";
-import type { Advice, Level } from "./kata";
-import { analyzeMove, type Go, type HistoryEntry } from "./engine";
+import type { Advice, Level, Recommendation } from "./kata";
+import {
+  analyzeMove,
+  type Go,
+  type HistoryEntry,
+  type RecordMove,
+} from "./engine";
 
 const el = (id: string) => document.getElementById(id)!;
 export function engineLabel(actual: Level, requested: string) {
@@ -26,6 +38,15 @@ export function engineLabel(actual: Level, requested: string) {
     (actual === "local" ? "本地规则" : "KataGo " + actual)
   );
 }
+function recommendation(
+  point?: number | null,
+  searched?: Recommendation,
+): Recommendation | undefined {
+  if (point == null) return;
+  if (searched?.moves[0] === point) return searched;
+  // A forced rescue can supersede the model. Never reuse a different branch.
+  return { moves: [point], ratings: [{ point, score: 100 }] };
+}
 interface Context {
   show: (game: Go, point: number) => void;
   pause: () => void;
@@ -33,6 +54,9 @@ interface Context {
   worker: () => Worker;
   release: (worker: Worker) => void;
   komi: () => number;
+  record: () =>
+    | { moves: RecordMove[]; cursor: number; playing: boolean }
+    | undefined;
 }
 
 export class CoachPanel {
@@ -50,37 +74,91 @@ export class CoachPanel {
   // Key it by the actual move, never by a reusable turn number.
   private replies = new WeakMap<
     HistoryEntry,
-    { engine: string; point?: number | null; level: string }
+    { engine: string; response?: Recommendation; level: string }
   >();
   private bot = false;
   private busy = false;
   private disabled = false;
   trial = false;
   private picking = false;
-  private speech?: SpeechSynthesisUtterance;
-  private stopSpeech() {
-    if (!this.speech) return;
-    this.speech = undefined;
-    speechSynthesis.cancel();
+  private analyzingRecord = false;
+  private playback?: {
+    narrator: Narrator;
+    original: Presentation;
+    engine: string;
+    preview: boolean;
+    button: HTMLElement;
+  };
+  private stopSpeech(restore = true) {
+    const running = this.playback;
+    if (!running) return;
+    this.playback = undefined;
+    running.narrator.stop();
     el("coach-read").textContent = "朗读";
+    el("coach-guide").textContent = "演示";
+    el("coach-engine").textContent = running.engine;
+    el("board").inert = this.trial;
+    el("coach-actions").inert = false;
+    el("coach-tools").inert = false;
+    el("coach-form").inert = false;
+    this.panel.removeAttribute("data-playing");
+    if (restore && running.preview) {
+      this.ctx.show(
+        running.original.game,
+        this.pinned
+          ? (running.original.suggestion?.moves[0] ?? this.selected)
+          : this.selected,
+      );
+      this.cues.show(running.original);
+    }
+    this.cues.highlight();
+    if (restore && this.analyzingRecord) this.recordLesson();
   }
-  private read() {
-    if (this.speech) return this.stopSpeech();
-    const voice = speechSynthesis
-      .getVoices()
-      .find((v) => v.localService && /^zh[-_]CN/i.test(v.lang));
-    if (!voice) return;
-    const phrase = (this.speech = new SpeechSynthesisUtterance(
-      el("coach-note").textContent || "",
-    ));
-    phrase.voice = voice;
-    phrase.lang = voice.lang;
-    phrase.rate = 0.9;
-    phrase.onend = phrase.onerror = () => {
-      if (this.speech === phrase) this.stopSpeech();
+  private read(spoken: boolean) {
+    const button = el(spoken ? "coach-read" : "coach-guide");
+    const stopping = this.playback?.button === button;
+    this.stopSpeech();
+    if (stopping) return;
+    this.ctx.pause();
+    if (this.analyzingRecord) {
+      el("coach-engine").textContent = "名局讲解";
+      clearTimeout(this.alarm);
+      this.pending?.terminate();
+      this.pending = undefined;
+    }
+    const original = this.cues.view;
+    if (!original) return;
+    const voice = spoken ? chineseVoice() : undefined;
+    const narrator = new Narrator(
+      voice,
+      (beat) => {
+        if (this.playback?.narrator !== narrator) return;
+        if (beat.scene) {
+          this.playback.preview = true;
+          this.ctx.show(beat.scene.game, -1);
+          this.cues.show(beat.scene);
+          el("coach-guide").hidden = false;
+          el("coach-engine").textContent =
+            (beat.local ? "本机示例" : "试演") + " · 第 " + beat.step + " 手";
+        }
+        this.cues.highlight(beat.index);
+      },
+      () => this.stopSpeech(),
+    );
+    this.playback = {
+      narrator,
+      original,
+      engine: el("coach-engine").textContent!,
+      preview: false,
+      button,
     };
-    el("coach-read").textContent = "停止";
-    speechSynthesis.speak(phrase);
+    el("board").inert = true;
+    el("coach-actions").inert = true;
+    el("coach-tools").inert = true;
+    el("coach-form").inert = true;
+    this.panel.dataset.playing = "";
+    button.textContent = "停止";
+    narrator.play(narration(original));
   }
   pick(i: number) {
     if (!this.picking) return false;
@@ -92,14 +170,15 @@ export class CoachPanel {
     el("ask-coach").onclick = () =>
       this.panel.hidden ? this.open() : this.close();
     el("coach-close").onclick = () => this.close();
+    this.cues.interrupt = () => this.stopSpeech();
+    el("coach-guide").onclick = () => this.read(false);
     if ("speechSynthesis" in window) {
-      const refresh = () =>
-        (el("coach-read").hidden = !speechSynthesis
-          .getVoices()
-          .some((v) => v.localService && /^zh[-_]CN/i.test(v.lang)));
+      const refresh = () => {
+        el("coach-read").hidden = !chineseVoice();
+      };
       refresh();
       speechSynthesis.addEventListener("voiceschanged", refresh);
-      el("coach-read").onclick = () => this.read();
+      el("coach-read").onclick = () => this.read(true);
     }
     el("coach-point").onclick = () => {
       if (this.game.ended) return this.report();
@@ -130,7 +209,8 @@ export class CoachPanel {
         !document.querySelector("dialog[open]") &&
         !this.panel.hidden
       ) {
-        if (this.trial) this.defaultNote();
+        if (this.playback) this.stopSpeech();
+        else if (this.trial) this.defaultNote();
         else this.close();
       }
     });
@@ -178,7 +258,7 @@ export class CoachPanel {
       layout();
     };
     next.onclick = () => {
-      this.cues.stop();
+      this.stopSpeech();
       page++;
       layout();
     };
@@ -191,7 +271,8 @@ export class CoachPanel {
 
   private clear() {
     el("coach-ask").setAttribute("aria-expanded", "false");
-    this.stopSpeech();
+    this.analyzingRecord = false;
+    this.stopSpeech(false);
     this.picking = false;
     this.pending?.terminate();
     this.pending = undefined;
@@ -210,7 +291,7 @@ export class CoachPanel {
     el("coach-actions").replaceChildren();
   }
   private restore() {
-    const repaint = this.pinned || this.trial;
+    const repaint = this.pinned || this.trial || this.playback?.preview;
     this.clear();
     if (repaint) this.ctx.show(this.game, this.selected);
     this.pinned = false;
@@ -235,7 +316,7 @@ export class CoachPanel {
     bot: boolean,
     disabled: boolean,
     engine?: string,
-    reply?: number | null,
+    reply?: Recommendation,
   ) {
     this.clear();
     this.pinned = false;
@@ -245,22 +326,32 @@ export class CoachPanel {
     this.busy = bot && game.turn === 2 && !game.ended;
     const last = game.history.at(-1);
     if (last && engine)
-      this.replies.set(last, { engine, point: reply, level: this.level.value });
+      this.replies.set(last, {
+        engine,
+        response: reply,
+        level: this.level.value,
+      });
     this.engine = this.currentReply()?.engine ?? "本机讲解";
     this.disabled = disabled;
     el("ask-coach").hidden = disabled;
+    el("ask-coach").textContent = this.ctx.record() ? "AI 讲解" : "问小弈";
     if (disabled) this.close();
     else if (!this.panel.hidden) this.defaultNote();
   }
   private defaultNote() {
-    if (this.game.ended) this.report();
+    if (this.ctx.record() && this.selected < 0) this.recordLesson();
+    else if (this.game.ended) this.report();
     else if (this.selected >= 0 && this.game.board[this.selected])
       this.note(countLiberties(this.game, this.selected));
     else this.last();
   }
-  private note(text: string, engine = this.engine, point?: number | null) {
+  private note(
+    text: string,
+    engine = this.engine,
+    suggestion?: Recommendation,
+  ) {
     this.restore();
-    this.cues.show(text, this.game, point);
+    this.cues.show({ text, game: this.game, suggestion });
     el("coach-engine").textContent = engine;
   }
   private action(name: string, fn: () => void) {
@@ -285,8 +376,9 @@ export class CoachPanel {
     const g = this.game;
     const index = g.history.length - 1;
     const mine = this.bot && index > 0 && g.history[index].color === 2;
-    const { text, plan } = turnLesson(g, this.bot, this.currentReply()?.point);
-    this.note(text, this.engine, plan.point);
+    const response = this.currentReply()?.response;
+    const { text, plan } = turnLesson(g, this.bot, response?.moves[0]);
+    this.note(text, this.engine, recommendation(plan.point, response));
     const point = plan.point,
       threat = plan.threat;
     if (point !== undefined)
@@ -335,24 +427,87 @@ export class CoachPanel {
     if (c)
       this.action("圈出棋块", () => {
         this.pin(c.anchor);
-        this.cues.show(countLiberties(this.game, c.anchor), this.game);
+        this.cues.show({
+          text: countLiberties(this.game, c.anchor),
+          game: this.game,
+        });
       });
     this.action("看推荐点", () => this.analyze(this.game));
   }
-  private analyze(g: Go, compare = false, showEstimate = false) {
+  private recordLesson() {
+    const record = this.ctx.record();
+    if (!record) return;
+    const { cursor, moves, playing } = record;
+    const g = this.game;
+    const text = cursor
+      ? recordCommentary(g)
+      : "这局共 " +
+        moves.length +
+        " 手。点右箭头逐手看讲解，点「实战后续」看开局。";
+    this.note(text, "名局讲解");
+    this.recordActions();
+    if (
+      !cursor ||
+      cursor >= moves.length ||
+      g.ended ||
+      playing ||
+      moves[cursor].color !== g.turn
+    )
+      return;
+    // Avoid starting another model while the reader drags the record timeline.
+    this.analyzingRecord = true;
+    el("coach-engine").textContent = "名局讲解 · 分析中";
+    this.alarm = setTimeout(() => this.analyze(g, false, false, text), 400);
+  }
+  private recordActions() {
+    const record = this.ctx.record();
+    if (!record) return;
+    const { moves, cursor } = record;
+    if (cursor < moves.length) {
+      const line: (number | null)[] = [];
+      let turn = this.game.turn;
+      for (const move of moves.slice(cursor, cursor + 3)) {
+        if (move.color !== turn) break;
+        line.push(move.i);
+        turn = turn === 1 ? 2 : 1;
+      }
+      if (line.length)
+        this.action("实战后续", () => {
+          this.ctx.pause();
+          this.demo(this.game, line, "棋谱实战", "实战后续", 1);
+        });
+    }
+    if (cursor)
+      this.action("分析这手", () =>
+        this.analyze(beforeMove(this.game, cursor - 1), true),
+      );
+  }
+  private analyze(
+    g: Go,
+    compare = false,
+    showEstimate = false,
+    recordText?: string,
+  ) {
     if (g.ended) return this.report();
     if (this.busy) return this.note("等小弈落子后，再看下一手。");
-    this.note(
-      "正在为" + side(g.turn) + "棋找下一手，首次使用需加载本机模型…",
-      "本机分析",
-    );
+    if (!recordText)
+      this.note(
+        "正在为" + side(g.turn) + "棋找下一手，首次使用需加载本机模型…",
+        "本机分析",
+      );
     const played = compare
       ? this.game.history[g.history.length].move
       : undefined;
-    const fallback = () =>
+    const fallback = () => {
+      if (recordText) {
+        this.note(recordText, "名局讲解");
+        this.recordActions();
+        return;
+      }
       this.note(
         "暂时无法分析。可以先点「谁有危险」数气，或切换到入门模式再试。",
       );
+    };
     try {
       const w = (this.pending = this.ctx.worker());
       this.alarm = setTimeout(fallback, 30000);
@@ -368,6 +523,7 @@ export class CoachPanel {
         const { move, reply, engine, lead, win } = data;
         const name = engineLabel(engine, this.level.value);
         const title =
+          (recordText ? recordText + "\n小弈建议 · " : "") +
           side(g.turn) +
           (move === null ? "棋可考虑" : "棋可试 " + coord(move, g.n) + "。");
         const actual = played == null ? "停一手" : coord(played, g.n);
@@ -390,11 +546,13 @@ export class CoachPanel {
                 Math.abs(diff).toFixed(1) +
                 " 目。";
         const text = context + title + explain(g, move) + estimate;
-        if (compare) this.demo(g, [], text, name, 0, move);
-        else this.note(text, name, move);
+        const suggestion = recommendation(move, data.suggestion);
+        if (compare) this.demo(g, [], text, name, 0, suggestion);
+        else this.note(text, name, suggestion);
+        if (recordText) this.recordActions();
         if (move !== null) {
-          if (!compare) this.pin(move);
-          this.action("试下这手", () =>
+          if (!compare && !recordText) this.pin(move);
+          this.action(recordText ? "试下建议" : "试下这手", () =>
             this.demo(
               g,
               reply === undefined ? [move] : [move, reply],
@@ -406,8 +564,9 @@ export class CoachPanel {
         }
         if (win !== undefined && lead !== undefined) {
           const estimatePosition = () => {
-            this.cues.show(
-              text +
+            this.cues.show({
+              text:
+                text +
                 "\n" +
                 side(g.turn) +
                 "棋胜率约 " +
@@ -418,16 +577,18 @@ export class CoachPanel {
                 " 目（贴 " +
                 this.ctx.komi() +
                 "）。仅供参考，盘面明暗表示影响力。",
-              g,
-              move,
-            );
+              game: g,
+              suggestion,
+            });
           };
           if (showEstimate) estimatePosition();
-          else this.action("形势估计", estimatePosition);
+          else if (!recordText) this.action("形势估计", estimatePosition);
         } else if (showEstimate)
-          el("coach-note").append(
-            "入门规则不估算胜率，请在设置中选择 KataGo。",
-          );
+          this.cues.show({
+            text: text + "入门规则不估算胜率，请在设置中选择 KataGo。",
+            game: g,
+            suggestion,
+          });
       };
       w.postMessage({
         id: 0,
@@ -447,18 +608,19 @@ export class CoachPanel {
     text: string,
     name: string,
     step = 0,
-    recommended?: number | null,
+    suggestion?: Recommendation,
   ) {
     const copy = restorePosition(start);
     for (const p of line.slice(0, step))
       if (copy.play(p)) return this.note("这条变化已不可用，请重新分析。");
     this.clear();
     this.pinned = false;
-    this.cues.show(
-      "演示 · " + (step ? commentary(copy, copy.history.length - 1) : text),
-      copy,
-      recommended,
-    );
+    this.cues.show({
+      text:
+        "演示 · " + (step ? commentary(copy, copy.history.length - 1) : text),
+      game: copy,
+      suggestion,
+    });
     el("coach-engine").textContent = name;
     this.trial = true;
     el("board").inert = true;
@@ -471,7 +633,13 @@ export class CoachPanel {
     this.ctx.show(copy, line[step - 1] ?? -1);
     if (step < line.length)
       this.action(
-        step ? "看对方应手" : name === "实战回看" ? "看实战" : "试下这手",
+        name === "实战后续"
+          ? "下一手实战"
+          : step
+            ? "看对方应手"
+            : name === "实战回看"
+              ? "看实战"
+              : "试下这手",
         () => this.demo(start, line, text, name, step + 1),
       );
     if (step > 0)

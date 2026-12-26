@@ -3,7 +3,13 @@ import type { Cell, Color } from "./engine";
 import { groups, restorePosition } from "./position";
 
 export type Level = "local" | "b6" | "b10";
+export interface Recommendation {
+  moves: (number | null)[];
+  ratings: { point: number; score: number }[];
+}
 export interface Advice {
+  suggestion?: Recommendation;
+  response?: Recommendation;
   move: number | null;
   reply?: number | null;
   engine: Level;
@@ -164,6 +170,32 @@ function best(edges: Edge[]) {
   return edges.reduce((a, b) => (b.visits > a.visits ? b : a));
 }
 
+// Compare sibling moves only. Visits decide rank, the policy breaks ties.
+// The extra policy mass is less than one visit, even in a very shallow tree.
+function recommendation(edges: Edge[]): Recommendation {
+  const support = (e: Edge) => e.visits + 0.5 * e.prior;
+  const ranked = edges
+    .filter((e) => e.point !== null && support(e) > 0)
+    .sort((a, b) => support(b) - support(a))
+    .slice(0, 3);
+  const moves: (number | null)[] = [];
+  let options: Edge[] | undefined = edges;
+  while (options?.length && moves.length < 3) {
+    const edge: Edge = best(options);
+    moves.push(edge.point);
+    options = edge.children;
+  }
+  return {
+    moves,
+    ratings: ranked
+      .map((e) => ({
+        point: e.point!,
+        score: Math.round((100 * support(e)) / support(ranked[0])),
+      }))
+      .filter((r) => r.score > 0),
+  };
+}
+
 // Bounded PUCT. Each edge stores results from the moving player's perspective.
 export async function search(
   game: Go,
@@ -232,6 +264,8 @@ export async function search(
     engine,
     difference,
     move: choice.point,
+    suggestion: recommendation(edges),
+    response: choice.children && recommendation(choice.children),
     reply: choice.children && best(choice.children).point,
     win: root.win,
     lead: root.lead,

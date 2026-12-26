@@ -308,6 +308,47 @@ export function observation(g: Go) {
   return `对方刚在${region(g, p)}下了 ${last}。你要跟过去，还是先占另一边？看看附近有没有只剩两气的棋。`;
 }
 
+// Name common opening points only in an unoccupied corner, never in a fight.
+export function recordCommentary(g: Go) {
+  const j = g.history.length - 1;
+  const last = g.history[j]?.move;
+  const prev = g.history[j - 1];
+  const context =
+    prev?.move != null
+      ? "上手" + side(prev.color) + "棋在 " + coord(prev.move, g.n) + "。"
+      : "";
+  if (last != null && g.n >= 13 && j < 20) {
+    const x = last % g.n,
+      y = Math.floor(last / g.n);
+    const dx = Math.min(x + 1, g.n - x),
+      dy = Math.min(y + 1, g.n - y);
+    if (
+      [3, 4].includes(dx) &&
+      [3, 4].includes(dy) &&
+      !g.history[j].board.some((c, i) => c && distance(g, last, i) <= 5)
+    ) {
+      const point = dx === dy ? (dx === 4 ? "星位" : "三三") : "小目";
+      const effect =
+        point === "星位"
+          ? "两边都能展开，角里还留着对手钻入的空间。"
+          : point === "三三"
+            ? "贴近两条边，容易守住角地，向外发展的空间较小。"
+            : "一边靠近边线，另一边留出了向外发展的余地。";
+      const prior = g.history[j].board.some(
+        (c, i) => c && region(g, i) === region(g, last),
+      );
+      if (!prior)
+        return (
+          moveLabel(g, j) + "　占" + region(g, last) + point + "。" + effect
+        );
+    }
+  }
+  const line = commentary(g, j);
+  return prev?.move != null && !line.includes(coord(prev.move, g.n))
+    ? context + "\n" + line
+    : line;
+}
+
 export function commentary(g: Go, index: number) {
   const h = g.history[index];
   if (!h) return "先选一个角或中腹落子。等对手回应，看看哪一边的空间变小了。";

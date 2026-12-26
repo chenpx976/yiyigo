@@ -1,6 +1,6 @@
 import { setupEngineDownload, reportEngineError } from "./engine-download";
 import { CoachPanel, engineLabel } from "./coach-panel";
-import type { Advice } from "./kata";
+import type { Advice, Recommendation } from "./kata";
 import { BoardMarks } from "./lessons/marks";
 import { Teacher } from "./lessons/teacher";
 import { eyeLessons, eyeLessonPosition, eyeReplyPosition } from "./eye-lessons";
@@ -87,6 +87,7 @@ const coach=new CoachPanel({
   },
   pause:()=>{flushSeek();stop()},
   practice:(id,step)=>enterCourse(()=>teacher.open(id,step)),
+  record:()=>review && !lessonReturn && kifu ? {moves:kifu.moves, cursor, playing:!!auto} : undefined,
   worker:takeWorker, release:releaseWorker,
   komi:()=>{
     const km=Number(kifu?.root.KM?.[0]);
@@ -207,7 +208,7 @@ function inspect(i: number) {
             ? "叉号标记的是合法落子后会被提走的棋子。"
             : "这是单手变化的准确气数；后续征子、死活尚未搜索。");
 }
-function update(animate = false,engine?:string,reply?:number|null) {
+function update(animate = false,engine?:string,reply?:Recommendation) {
   marks.sync(game);
   board.render(game, selected, animate, !review);
   coach.sync(game,selected,!review&&opponent.value==="bot",!!lessonReturn||(review&&!kifu),engine,reply);
@@ -280,7 +281,7 @@ function activate(i: number) {
   if (worker || (opponent.value === "bot" && game.turn === 2)) return;
   move(i);
 }
-function move(i: number | null,engine?:string,reply?:number|null) {
+function move(i: number | null,engine?:string,reply?:Recommendation) {
   const before = game.captures[game.turn],
     color = game.turn,
     error = game.play(i);
@@ -353,7 +354,7 @@ function scheduleBot() {
     releaseWorker(worker!);
     worker=null;
     cancelBot();
-    move(event.data.move,engineLabel(event.data.engine,level.value),event.data.reply);
+    move(event.data.move,engineLabel(event.data.engine,level.value),event.data.response);
   };
   worker.onerror = e => {reportEngineError(e.message);failBot("浏览器未能启动陪练，已切换双人。")};
   worker.postMessage({
@@ -566,6 +567,7 @@ get("auto").onclick = () => {
   flushSeek();
   if (auto) {
     stop();
+    update();
     return;
   }
   if (!review || !kifu) return;

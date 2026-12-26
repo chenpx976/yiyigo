@@ -383,3 +383,113 @@ test(
     }
   },
 );
+
+test("speech start events follow references and play a reversible three-move line", async (t) => {
+  const p = await setup(t);
+  await p.evaluate(() => {
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+    speechSynthesis.getVoices = () => [{ lang: "zh-CN", localService: true }];
+    speechSynthesis.speak = (phrase) => {
+      window.utterance = phrase;
+    };
+    speechSynthesis.cancel = () => {};
+    speechSynthesis.dispatchEvent(new Event("voiceschanged"));
+  });
+  for (const i of [40, 39, 0, 31, 8, 41])
+    await p.locator(".intersection").nth(i).click();
+  const saved = await p.evaluate(() => localStorage.getItem("yiyigo-v1"));
+  await p.click("#ask-coach");
+  await p.click("#coach-read");
+  assert.equal(await p.locator(".coach-mark.focused").count(), 0);
+  const state = () =>
+    p.evaluate(() => {
+      const u = window.utterance;
+      u.onstart();
+      return {
+        text: u.text,
+        active: document.querySelector(".coach-mark.focused")?.dataset.key,
+        count: Number(document.querySelector("#board").dataset.stoneCount),
+      };
+    });
+  const advance = () => p.evaluate(() => window.utterance.onend());
+  const steps = [];
+  for (
+    let i = 0;
+    i < 35 && (await p.innerText("#coach-read")) === "停止";
+    i++
+  ) {
+    const step = await state();
+    const key = step.text.match(/^[A-HJ-T]\d+/)?.[0];
+    if (key) assert.equal(step.active, key, JSON.stringify(step));
+    steps.push(step);
+    if (step.count === 8 && key)
+      await p.screenshot({ path: "artifacts/coach-spoken.png" });
+    await advance();
+  }
+  assert.deepEqual(
+    steps
+      .filter((s) => s.active === "E4")
+      .slice(0, 2)
+      .map((s) => s.count),
+    [6, 7],
+  );
+  assert.ok(
+    steps.some((s) => s.count === 9),
+    JSON.stringify(steps),
+  );
+  await p.waitForSelector('#board[data-stone-count="6"]');
+  assert.equal(
+    await p.locator(".coach-mark[data-rank='0']").getAttribute("data-score"),
+    "100",
+  );
+  await p.click("#coach-read");
+  for (let i = 0; i < 15; i++) {
+    if ((await state()).count === 7) break;
+    await advance();
+  }
+  await p.waitForSelector('#board[data-stone-count="7"]');
+  await p.click("#coach-read");
+  await p.waitForSelector('#board[data-stone-count="6"]');
+  await advance();
+  assert.equal(await p.locator(".coach-mark.focused").count(), 0);
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("yiyigo-v1")),
+    saved,
+  );
+});
+
+test("record commentary follows the cursor and distinguishes actual continuations", async (t) => {
+  const p = await setup(t);
+  await p.click("#review-tab");
+  await p.waitForSelector("#next:enabled");
+  await p.getByText("AI 讲解", { exact: true }).click();
+  await p.click("#next");
+  await p.click("#next");
+  await p.click("#next");
+  await p.waitForSelector("#coach-engine:text('KataGo')", { timeout: 20000 });
+  assert.match(await p.innerText("#coach-note"), /第 3 手.*\n小弈建议/);
+  await p.screenshot({ path: "artifacts/coach-record.png" });
+  await p.setViewportSize({ width: 320, height: 568 });
+  await p.waitForTimeout(100);
+  assert.equal(
+    await p.evaluate(
+      () => document.documentElement.scrollHeight <= innerHeight,
+    ),
+    true,
+  );
+  await p.screenshot({ path: "artifacts/coach-record-small.png" });
+  await p.setViewportSize({ width: 390, height: 844 });
+  const cursor = await p.inputValue("#timeline");
+  await p.getByText("实战后续", { exact: true }).click();
+  assert.match(await p.innerText("#coach-note"), /第 4 手/);
+  await p.getByText("下一手实战", { exact: true }).click();
+  assert.match(await p.innerText("#coach-note"), /第 5 手/);
+  await p.locator("#coach").getByText("回到原局", { exact: true }).click();
+  assert.equal(await p.inputValue("#timeline"), cursor);
+  await p.click("#prev");
+  assert.match(await p.innerText("#coach-note"), /第 2 手/);
+});

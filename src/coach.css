@@ -366,3 +366,19 @@ body #coach #coach-note button[data-kind][aria-pressed=true] {color:#102a24;back
 #engine-progress {display:block;width:100%;margin-top:10px;accent-color:#82ddbd}
 #engine-error {white-space:pre-wrap;overflow-wrap:anywhere;color:#ffc2a6;font-size:13px;max-height:9em;overflow:auto}
 #engine-files div:not(:empty) {margin-top:7px}
+
+/* The score replaces the coordinate on small boards. The matching text keeps both. */
+.coach-mark[data-rank] {border-radius:32%;background:#064b3d}
+.coach-mark[data-rank]::after {content:attr(data-score);color:white;font-size:clamp(8px,38cqi,19px)}
+:is(#coach-note button,.coach-mark)[data-rank="1"] {--cue:#9fd6ff}
+:is(#coach-note button,.coach-mark)[data-rank="2"] {--cue:#e5baff}
+.coach-mark[data-kind=target][data-rank="1"] {background:#204f79}
+.coach-mark[data-kind=target][data-rank="2"] {background:#583679}
+@container (min-width:30px) {
+  .coach-mark[data-rank]::after {content:attr(data-score) "\A" attr(data-key);white-space:pre; text-align:center; font-size:clamp(10px,32cqi,17px)}
+}
+#coach[data-playing] :is(#coach-actions,#coach-tools,#coach-form) {opacity:.48}
+@container (max-width:18px) {
+  .coach-mark::after, .coach-mark[data-rank]::after {font-size:clamp(6px,44cqi,8px)}
+  .coach-mark.focused::after {font-size:11px;background:#16372f;color:white;inset:-4px}
+}
