@@ -136,6 +136,7 @@ function cancelBot() {
   worker = null;
 }
 function stop() {
+  coach.pauseLesson();
   if (pendingSeek) cancelAnimationFrame(pendingSeek.frame);
   pendingSeek = null;
   if (auto) {
@@ -240,6 +241,7 @@ function update(animate = false,engine?:string,reply?:Recommendation) {
   const canReplay = review && !!kifu?.moves.length;
   get<HTMLButtonElement>("prev").disabled = !canReplay || cursor <= 0;
   get<HTMLButtonElement>("guess-move").disabled = get<HTMLButtonElement>("next").disabled = !canReplay || cursor >= (kifu?.moves.length ?? 0);
+  get<HTMLButtonElement>("auto-lesson").disabled = !canReplay;
   get<HTMLButtonElement>("auto").disabled = !canReplay;
   timeline.disabled = !canReplay;
   if (review && kifu) {
@@ -563,7 +565,24 @@ timeline.oninput = () => {
   pendingSeek = { frame: requestAnimationFrame(flushSeek), target: Number(timeline.value), record: kifu };
 };
 timeline.onchange = flushSeek;
+function narrateMove(target: number) {
+  if (!review || !kifu || lessonReturn) return;
+  const record = kifu;
+  seek(target, true);
+  coach.playRecord(() => {
+    if (record === kifu && cursor === target && cursor < record.moves.length)
+      narrateMove(cursor + 1);
+  });
+}
+get("auto-lesson").onclick = () => {
+  if (coach.autoLesson) return coach.pauseLesson();
+  flushSeek();
+  stop();
+  if (!review || !kifu?.moves.length) return;
+  narrateMove(cursor || 1);
+};
 get("auto").onclick = () => {
+  coach.pauseLesson();
   flushSeek();
   if (auto) {
     stop();

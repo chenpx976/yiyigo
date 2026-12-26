@@ -384,8 +384,7 @@ test(
   },
 );
 
-test("speech start events follow references and play a reversible three-move line", async (t) => {
-  const p = await setup(t);
+async function controlledSpeech(p) {
   await p.evaluate(() => {
     window.SpeechSynthesisUtterance = class {
       constructor(text) {
@@ -399,6 +398,11 @@ test("speech start events follow references and play a reversible three-move lin
     speechSynthesis.cancel = () => {};
     speechSynthesis.dispatchEvent(new Event("voiceschanged"));
   });
+}
+
+test("speech start events follow references and play a reversible three-move line", async (t) => {
+  const p = await setup(t);
+  await controlledSpeech(p);
   for (const i of [40, 39, 0, 31, 8, 41])
     await p.locator(".intersection").nth(i).click();
   const saved = await p.evaluate(() => localStorage.getItem("yiyigo-v1"));
@@ -493,3 +497,78 @@ test("record commentary follows the cursor and distinguishes actual continuation
   await p.click("#prev");
   assert.match(await p.innerText("#coach-note"), /第 2 手/);
 });
+
+test(
+  "automatic lessons wait for the final phrase, restore the record and reject stale events",
+  { timeout: 55000 },
+  async (t) => {
+    const p = await setup(t);
+    await controlledSpeech(p);
+    await p.click("#review-tab");
+    await p.waitForSelector("#auto-lesson:enabled");
+    await p.click("#auto");
+    await p.click("#auto-lesson");
+    const cursor = () => p.inputValue("#timeline");
+    const active = () => p.getAttribute("#auto-lesson", "aria-pressed");
+    const speaking = () =>
+      p.waitForSelector("#coach[data-playing]", { timeout: 15000 });
+    await speaking();
+    assert.equal(await p.innerText("#auto"), "自动回放");
+    assert.equal(await cursor(), "1");
+    await p.waitForTimeout(1050);
+    assert.equal(await cursor(), "1");
+    assert.equal(await active(), "true");
+    await p.screenshot({ path: "artifacts/coach-auto.png" });
+    const counts = await p.evaluate(() => {
+      const counts = [];
+      while (
+        document.querySelector("#coach").hasAttribute("data-playing") &&
+        counts.length < 50
+      ) {
+        const u = window.utterance;
+        u.onstart();
+        counts.push(+document.querySelector("#board").dataset.stoneCount);
+        u.onend();
+      }
+      return counts;
+    });
+    assert.ok(counts.includes(4), JSON.stringify(counts));
+    assert.equal(await cursor(), "1");
+    assert.equal(await p.getAttribute("#board", "data-stone-count"), "1");
+    await p.waitForFunction(
+      () => document.querySelector("#timeline").value === "2",
+    );
+    await speaking();
+    await p.click("#auto-lesson");
+    await p.evaluate(() => window.utterance.onend());
+    await p.waitForTimeout(850);
+    assert.equal(await cursor(), "2");
+    assert.equal(await active(), "false");
+    await p.click("#auto-lesson");
+    await speaking();
+    await p.evaluate(() => window.utterance.onerror());
+    assert.equal(await active(), "false");
+    assert.match(await p.innerText("#coach-engine"), /暂停/);
+    await p.click("#auto-lesson");
+    await p.click("#next");
+    assert.equal(await active(), "false");
+    assert.equal(await cursor(), "3");
+    await p.locator("#timeline").evaluate((e) => {
+      e.value = e.max;
+      e.dispatchEvent(new Event("input"));
+      e.dispatchEvent(new Event("change"));
+    });
+    await p.click("#auto-lesson");
+    await speaking();
+    await p.evaluate(() => {
+      for (
+        let i = 0;
+        i < 50 && document.querySelector("#coach").hasAttribute("data-playing");
+        i++
+      )
+        window.utterance.onend();
+    });
+    assert.equal(await active(), "false");
+    assert.equal(await cursor(), await p.getAttribute("#timeline", "max"));
+  },
+);

@@ -82,6 +82,30 @@ export class CoachPanel {
   trial = false;
   private picking = false;
   private analyzingRecord = false;
+  private advance?: () => void;
+  private betweenMoves?: number;
+
+  get autoLesson() {
+    return !!this.advance;
+  }
+  private setAdvance(next?: () => void) {
+    this.advance = next;
+    const button = el("auto-lesson");
+    button.setAttribute("aria-pressed", String(!!next));
+    button.textContent = next ? "暂停讲解" : "自动讲解";
+  }
+  pauseLesson() {
+    if (this.advance) this.stopSpeech();
+  }
+  // Bind only after sync has installed this move's lesson. A seek, close or
+  // other interruption clears the continuation even while the AI is thinking.
+  playRecord(next: () => void) {
+    if (this.panel.hidden) this.open();
+    if (this.panel.hidden || document.hidden || !this.ctx.record()) return;
+    this.setAdvance(next);
+    if (!this.analyzingRecord) this.read(true, true);
+  }
+
   private playback?: {
     narrator: Narrator;
     original: Presentation;
@@ -90,6 +114,8 @@ export class CoachPanel {
     button: HTMLElement;
   };
   private stopSpeech(restore = true) {
+    clearTimeout(this.betweenMoves);
+    if (this.advance) this.setAdvance();
     const running = this.playback;
     if (!running) return;
     this.playback = undefined;
@@ -114,12 +140,14 @@ export class CoachPanel {
     this.cues.highlight();
     if (restore && this.analyzingRecord) this.recordLesson();
   }
-  private read(spoken: boolean) {
+  private read(spoken: boolean, continuous = false) {
     const button = el(spoken ? "coach-read" : "coach-guide");
     const stopping = this.playback?.button === button;
-    this.stopSpeech();
-    if (stopping) return;
-    this.ctx.pause();
+    if (!continuous) {
+      this.stopSpeech();
+      if (stopping) return;
+      this.ctx.pause();
+    }
     if (this.analyzingRecord) {
       el("coach-engine").textContent = "名局讲解";
       clearTimeout(this.alarm);
@@ -127,7 +155,7 @@ export class CoachPanel {
       this.pending = undefined;
     }
     const original = this.cues.view;
-    if (!original) return;
+    if (!original) return this.stopSpeech();
     const voice = spoken ? chineseVoice() : undefined;
     const narrator = new Narrator(
       voice,
@@ -143,7 +171,23 @@ export class CoachPanel {
         }
         this.cues.highlight(beat.index);
       },
-      () => this.stopSpeech(),
+      (completed) => {
+        if (this.playback?.narrator !== narrator) return;
+        const next = this.advance;
+        this.stopSpeech();
+        if (!next) return;
+        if (!completed) {
+          el("coach-engine").textContent = "语音中断 · 已暂停";
+          return;
+        }
+        const record = this.ctx.record();
+        if (!record || record.cursor >= record.moves.length) return;
+        // Leave the real position visible briefly after the last variation.
+        this.setAdvance(next);
+        this.betweenMoves = window.setTimeout(() => {
+          if (this.advance === next && !document.hidden) next();
+        }, 600);
+      },
     );
     this.playback = {
       narrator,
@@ -157,6 +201,8 @@ export class CoachPanel {
     el("coach-tools").inert = true;
     el("coach-form").inert = true;
     this.panel.dataset.playing = "";
+    if (continuous && !voice)
+      el("coach-engine").textContent = "无中文语音 · 演示中";
     button.textContent = "停止";
     narrator.play(narration(original));
   }
@@ -209,7 +255,7 @@ export class CoachPanel {
         !document.querySelector("dialog[open]") &&
         !this.panel.hidden
       ) {
-        if (this.playback) this.stopSpeech();
+        if (this.playback || this.advance) this.stopSpeech();
         else if (this.trial) this.defaultNote();
         else this.close();
       }
@@ -500,8 +546,10 @@ export class CoachPanel {
       : undefined;
     const fallback = () => {
       if (recordText) {
+        const next = this.advance;
         this.note(recordText, "名局讲解");
         this.recordActions();
+        if (next) this.playRecord(next);
         return;
       }
       this.note(
@@ -547,9 +595,11 @@ export class CoachPanel {
                 " 目。";
         const text = context + title + explain(g, move) + estimate;
         const suggestion = recommendation(move, data.suggestion);
+        const next = recordText && this.advance;
         if (compare) this.demo(g, [], text, name, 0, suggestion);
         else this.note(text, name, suggestion);
         if (recordText) this.recordActions();
+        if (next) this.playRecord(next);
         if (move !== null) {
           if (!compare && !recordText) this.pin(move);
           this.action(recordText ? "试下建议" : "试下这手", () =>

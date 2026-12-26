@@ -382,3 +382,14 @@ body #coach #coach-note button[data-kind][aria-pressed=true] {color:#102a24;back
   .coach-mark::after, .coach-mark[data-rank]::after {font-size:clamp(6px,44cqi,8px)}
   .coach-mark.focused::after {font-size:11px;background:#16372f;color:white;inset:-4px}
 }
+
+#auto-lesson {
+  white-space:nowrap; font-size:12px; padding:6px 8px;
+  color:#99f0d5; border-color:#87e4c855;
+}
+#auto-lesson[aria-pressed=true] {background:#9ee5ce;color:#102c27}
+.review-top select {min-width:0}
+@media (max-width:760px), (max-height:540px) and (orientation:landscape) {
+  #review-panel .review-top {gap:4px}
+  #review-panel .review-top button {font-size:12px;padding-inline:4px;white-space:nowrap}
+}

@@ -89,14 +89,14 @@ export class Narrator {
   constructor(
     private voice: SpeechSynthesisVoice | undefined,
     private show: (beat: Beat) => void,
-    private finish: () => void,
+    private finish: (completed: boolean) => void,
   ) {}
 
   play(beats: Generator<Beat>) {
     const next = () => {
       if (this.stopped) return;
       const result = beats.next();
-      if (result.done) return this.finish();
+      if (result.done) return this.finish(true);
       const beat = result.value;
       if (!this.voice) {
         if (
@@ -116,7 +116,7 @@ export class Narrator {
       phrase.lang = this.voice.lang;
       phrase.rate = 0.9;
       this.timer = window.setTimeout(
-        () => this.finish(),
+        () => this.finish(false),
         Math.max(20000, beat.words.length * 900),
       );
       phrase.onstart = () => {
@@ -129,9 +129,13 @@ export class Narrator {
         next();
       };
       phrase.onerror = () => {
-        if (this.current === phrase) this.finish();
+        if (this.current === phrase) this.finish(false);
       };
-      speechSynthesis.speak(phrase);
+      try {
+        speechSynthesis.speak(phrase);
+      } catch {
+        this.finish(false);
+      }
     };
     next();
   }
