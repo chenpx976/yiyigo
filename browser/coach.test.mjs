@@ -96,6 +96,34 @@ test(
     const saved = await save();
     await p.click("#ask-coach");
     assert.match(await p.innerText("#coach-note"), /D5、E6.*只剩 E4/);
+    const marks = p.locator(".coach-mark");
+    assert.equal(await marks.count(), 5);
+    assert.equal(
+      await p.locator(".coach-mark[data-kind=target]").getAttribute("data-key"),
+      "E4",
+    );
+    await p
+      .locator("#coach-note button")
+      .filter({ hasText: "E5" })
+      .first()
+      .click();
+    assert.equal(
+      await p.locator(".coach-mark.focused").getAttribute("data-key"),
+      "E5",
+    );
+    await p.click("#coach-guide");
+    const start = await p
+      .locator(".coach-mark.focused")
+      .getAttribute("data-key");
+    await p.waitForFunction(
+      (key) =>
+        document.querySelector(".coach-mark.focused")?.dataset.key !== key,
+      start,
+    );
+    await p.screenshot({ path: "artifacts/coach-guide.png" });
+    await p.click("#coach-guide");
+    assert.equal(await p.locator(".coach-mark.focused").count(), 0);
+    assert.equal(await save(), saved);
     await p.getByText("不救会怎样", { exact: true }).click();
     assert.match(await p.innerText("#coach-note"), /提掉 1 子/);
     await p.locator("#coach").getByText("回到原局", { exact: true }).click();
@@ -156,7 +184,7 @@ test(
 );
 
 test(
-  "missing models fall back to legal local play",
+  "offline fallback, manual retry, verification and offline replay",
   { timeout: 30000 },
   async (t) => {
     const p = await setup(t);
@@ -168,8 +196,31 @@ test(
     await p.locator(".intersection").nth(40).click();
     await p.waitForSelector('#board[data-stone-count="2"]');
     assert.match(await p.innerText("#coach-engine"), /降级.*本地规则/);
+    await p.click('.header-tools [data-dialog="settings-dialog"]');
+    assert.match(await p.innerText("#engine-error"), /b10/);
+    await p.click("#engine-download");
+    await p.waitForSelector("#engine-state:text('未就绪')");
+    assert.match(await p.innerText("#engine-error"), /下载或保存失败/);
+    await p.context().setOffline(false);
+    await p.click("#engine-download");
+    await p.waitForSelector("#engine-state:text('试算通过')", {
+      timeout: 20000,
+    });
+    assert.equal(
+      await p.locator("#engine-progress").evaluate((e) => e.value),
+      100,
+    );
+    await p.screenshot({ path: "artifacts/coach-download.png" });
+    await p.keyboard.press("Escape");
     await p.click("#undo");
     await p.waitForSelector('#board[data-stone-count="0"]');
+    await p.context().setOffline(true);
+    await p.reload();
+    await p.waitForSelector("#board[data-renderer]");
+    await p.click("#ask-coach");
+    await p.locator(".intersection").nth(40).click();
+    await p.waitForSelector("#coach-engine:text('KataGo b10')");
+    assert.doesNotMatch(await p.innerText("#coach-engine"), /降级/);
   },
 );
 

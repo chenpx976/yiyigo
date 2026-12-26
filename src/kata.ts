@@ -7,6 +7,7 @@ export interface Advice {
   move: number | null;
   reply?: number | null;
   engine: Level;
+  warning?: string;
   win?: number;
   lead?: number;
   difference?: number;

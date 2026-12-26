@@ -3,6 +3,7 @@ const VERSION = __VERSION__;
 const FILES = __FILES__;
 const PREFIX = `yiyigo:${self.registration.scope}:`;
 const SHELL = PREFIX + VERSION;
+const ENGINE = PREFIX + 'engine-v1';
 const GAMES = PREFIX + 'games';
 const absolute = path => new URL(path, self.registration.scope).href;
 const assets = new Set(FILES.map(absolute));
@@ -14,7 +15,7 @@ self.addEventListener('activate', event => {
     // A second tab may still execute an older entry point and lazy-load its chunks.
     // Keep those shells until a later activation with at most one application tab.
     const windows=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(client=>client.url.startsWith(self.registration.scope));
-    if(windows.length<=1)for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==SHELL&&key!==GAMES)await caches.delete(key);
+    if(windows.length<=1)for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==SHELL&&key!==GAMES&&key!==ENGINE)await caches.delete(key);
     await self.clients.claim();
   })());
 });
@@ -29,9 +30,10 @@ self.addEventListener('fetch', event => {
     event.respondWith(caches.open(SHELL).then(cache=>cache.match(absolute('index.html'))).then(cached=>cached||fetch(request)));
   }else if(/^(ai\/g170-b(6|10)-v1\.onnx|assets\/ort-wasm-[^/]+\.(wasm|mjs))$/.test(relative)){
     event.respondWith((async()=>{
+      if(request.cache==="reload")return fetch(request);
       let cache;
       try {
-        cache=await caches.open(SHELL);
+        cache=await caches.open(ENGINE);
         const cached=await cache.match(request,{ignoreVary:true});
         if(cached)return cached;
       } catch { /* Continue without offline storage. */ }
@@ -43,7 +45,7 @@ self.addEventListener('fetch', event => {
     event.respondWith((async()=>{
       try{
         const current=await (await caches.open(SHELL)).match(request,{ignoreVary:true});if(current)return current;
-        for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==SHELL&&key!==GAMES){
+        for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==SHELL&&key!==GAMES&&key!==ENGINE){
           const previous=await (await caches.open(key)).match(request,{ignoreVary:true});if(previous)return previous;
         }
       }catch{/* Cache storage failure must not block an online resource. */}

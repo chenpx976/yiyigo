@@ -1,3 +1,4 @@
+import { setupEngineDownload, reportEngineError } from "./engine-download";
 import { CoachPanel, engineLabel } from "./coach-panel";
 import type { Advice } from "./kata";
 import { BoardMarks } from "./lessons/marks";
@@ -64,8 +65,11 @@ try {
 } catch { /* Use default. */ }
 let idleWorker:Worker|null=null;
 let botTimer:ReturnType<typeof setTimeout>|undefined;
+function createWorker(){
+  return new Worker(new URL("./bot.worker.ts", import.meta.url), {type:"module"});
+}
 function takeWorker(){
-  const w=idleWorker??new Worker(new URL("./bot.worker.ts", import.meta.url), {type:"module"});
+  const w=idleWorker??createWorker();
   idleWorker=null;
   return w;
 }
@@ -74,6 +78,7 @@ function releaseWorker(w:Worker){
   idleWorker?.terminate();
   idleWorker=w;
 }
+setupEngineDownload(level, createWorker, releaseWorker);
 const coach=new CoachPanel({
   show:(g,i)=>{
     board.render(g,i,true,!review);
@@ -203,9 +208,9 @@ function inspect(i: number) {
             : "这是单手变化的准确气数；后续征子、死活尚未搜索。");
 }
 function update(animate = false,engine?:string,reply?:number|null) {
-  coach.sync(game,selected,!review&&opponent.value==="bot",!!lessonReturn||(review&&!kifu),engine,reply);
   marks.sync(game);
   board.render(game, selected, animate, !review);
+  coach.sync(game,selected,!review&&opponent.value==="bot",!!lessonReturn||(review&&!kifu),engine,reply);
   get("eye-lesson-note").hidden=lessonStep>=0;
   get("lesson-line-start").hidden=!lessonReturn||lessonStep>=0;
   get("lesson-line-controls").hidden=!lessonReturn||lessonStep<0;
@@ -336,6 +341,7 @@ function scheduleBot() {
     event: MessageEvent<Advice & { id: number; error?: string }>,
   ) => {
     if (id !== requestId || event.data.id !== id || review) return;
+    reportEngineError(event.data.error || event.data.warning);
     if (event.data.error) {
       failBot("陪练计算失败，已切换双人，可继续落子。");
       return;
@@ -349,7 +355,7 @@ function scheduleBot() {
     cancelBot();
     move(event.data.move,engineLabel(event.data.engine,level.value),event.data.reply);
   };
-  worker.onerror = () => failBot("浏览器未能启动陪练，已切换双人。");
+  worker.onerror = e => {reportEngineError(e.message);failBot("浏览器未能启动陪练，已切换双人。")};
   worker.postMessage({
     id,level:level.value,base:new URL(import.meta.env.BASE_URL,document.baseURI).href,
     position: {

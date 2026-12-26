@@ -52,7 +52,7 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  const meta=await page.evaluate(async()=>{
   const manifest=await (await fetch('manifest.webmanifest')).json();
   const icons=await Promise.all(manifest.icons.map(async icon=>{const image=new Image();image.src=icon.src;await image.decode();return [image.width,image.height];}));
-  const keys=await caches.keys(),cache=await caches.open(keys.find(k=>!k.endsWith(':games')));
+  const keys=await caches.keys(),cache=await caches.open(keys.find(k=>!k.endsWith(':games')&&!k.endsWith(':engine-v1')));
   return {scope:(await navigator.serviceWorker.ready).scope,icons,files:(await cache.keys()).map(r=>r.url)};
  });
  assert.equal(meta.scope,url);assert.deepEqual(meta.icons,[[192,192],[512,512],[512,512]]);
@@ -109,7 +109,9 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  const beforeUpdate=await page.evaluate(()=>localStorage.getItem('yiyigo-v1'));
  await page.evaluate(async()=>{
   await caches.open('unrelated-app-cache');
-  const key=(await caches.keys()).find(k=>k.startsWith('yiyigo:')&&!k.endsWith(':games'));
+  const engine = await caches.open('yiyigo:'+(await navigator.serviceWorker.ready).scope+':engine-v1');
+  await engine.put('ai/retained-test',new Response('saved model'));
+  const key=(await caches.keys()).find(k=>k.startsWith('yiyigo:')&&!k.endsWith(':games')&&!k.endsWith(':engine-v1'));
   await (await caches.open(key)).put(new URL('assets/previous-release.js',location.href),new Response('previous version chunk'));
  });
  const oldTab=await context.newPage();await oldTab.goto(url);await oldTab.waitForSelector('#board[data-stone-count="2"]');
@@ -143,8 +145,9 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  page.once('dialog',dialog=>dialog.accept());await Promise.all([page.waitForEvent('load'),page.click('#pwa-update')]);
  await page.waitForSelector('#board[data-stone-count="2"]');
  const finalKeys=await page.evaluate(()=>caches.keys());
- assert.equal(finalKeys.filter(k=>k.startsWith('yiyigo:')&&!k.endsWith(':games')).length,1);
+ assert.equal(finalKeys.filter(k=>k.startsWith('yiyigo:')&&!k.endsWith(':games')&&!k.endsWith(':engine-v1')).length,1);
  assert.ok(finalKeys.includes('unrelated-app-cache'));
+ assert.equal(await page.evaluate(async()=>(await caches.match('ai/retained-test'))?.text()),'saved model');
  assert.deepEqual(errors,[]);
  // A failed first precache must leave the online application usable, and report failure.
  failIcon=true;const broken=await browser.newContext();const fresh=await broken.newPage();await fresh.goto(url);

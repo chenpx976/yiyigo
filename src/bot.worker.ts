@@ -19,7 +19,7 @@ async function load(model: string, base: string) {
   const response = await fetch(new URL("ai/g170-" + model + "-v1.onnx", base), {
     signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) throw Error("模型不可用");
+  if (!response.ok) throw Error("模型请求失败 HTTP " + response.status + " " + response.statusText);
   const session = await ort.InferenceSession.create(
     await response.arrayBuffer(),
     {
@@ -44,10 +44,11 @@ async function recommend(
       : level === "b6"
         ? (["b6"] as const)
         : [];
+  const errors: string[] = [];
   for (const model of models) {
     try {
       const session = await load(model, base);
-      return await search(
+      const result = await search(
         game,
         async (g) => {
           const { board, rules } = features(g, komi);
@@ -70,11 +71,13 @@ async function recommend(
         komi,
         played,
       );
+      return { ...result, warning: errors.join("\n") };
     } catch (e) {
+      errors.push("KataGo " + model + " · " + String(e));
       console.warn("KataGo", model, String(e));
     }
   }
-  return { move: chooseMove(game), engine: "local" };
+  return { move: chooseMove(game), engine: "local", warning: errors.join("\n") };
 }
 
 interface Request {

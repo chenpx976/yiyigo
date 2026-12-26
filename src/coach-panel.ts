@@ -1,3 +1,5 @@
+import { reportEngineError } from "./engine-download";
+import { CoachCues } from "./coach-cues";
 import "./coach.css";
 import { analyzeEyes } from "./eye-shapes";
 import { cutCandidates } from "./tactical-hints";
@@ -36,6 +38,7 @@ interface Context {
 export class CoachPanel {
   private game!: Go;
   private selected = -1;
+  private cues = new CoachCues();
   private panel = el("coach");
   private level = el("coach-level") as HTMLSelectElement;
   private engine = "本机讲解";
@@ -162,7 +165,20 @@ export class CoachPanel {
         "讲解第 " + (page + 1) + " 页，共 " + count + " 页，点按翻页",
       );
     };
+    this.cues.reveal = (link) => {
+      if (next.hidden || !note.clientHeight) return;
+      const y =
+        link.getBoundingClientRect().top -
+        note.getBoundingClientRect().top +
+        note.scrollTop;
+      page = Math.max(
+        0,
+        Math.floor((y + link.offsetHeight / 2) / note.clientHeight),
+      );
+      layout();
+    };
     next.onclick = () => {
+      this.cues.stop();
       page++;
       layout();
     };
@@ -180,6 +196,7 @@ export class CoachPanel {
     this.pending?.terminate();
     this.pending = undefined;
     clearTimeout(this.alarm);
+    this.cues.clear();
     document.querySelector("[data-advice]")?.removeAttribute("data-advice");
     this.trial = false;
     el("board").inert = false;
@@ -241,9 +258,9 @@ export class CoachPanel {
       this.note(countLiberties(this.game, this.selected));
     else this.last();
   }
-  private note(text: string, engine = this.engine) {
+  private note(text: string, engine = this.engine, point?: number | null) {
     this.restore();
-    el("coach-note").textContent = text;
+    this.cues.show(text, this.game, point);
     el("coach-engine").textContent = engine;
   }
   private action(name: string, fn: () => void) {
@@ -269,7 +286,7 @@ export class CoachPanel {
     const index = g.history.length - 1;
     const mine = this.bot && index > 0 && g.history[index].color === 2;
     const { text, plan } = turnLesson(g, this.bot, this.currentReply()?.point);
-    this.note(text);
+    this.note(text, this.engine, plan.point);
     const point = plan.point,
       threat = plan.threat;
     if (point !== undefined)
@@ -318,7 +335,7 @@ export class CoachPanel {
     if (c)
       this.action("圈出棋块", () => {
         this.pin(c.anchor);
-        el("coach-note").textContent = countLiberties(this.game, c.anchor);
+        this.cues.show(countLiberties(this.game, c.anchor), this.game);
       });
     this.action("看推荐点", () => this.analyze(this.game));
   }
@@ -344,6 +361,7 @@ export class CoachPanel {
       };
       w.onmessage = ({ data }: MessageEvent<Advice & { error?: string }>) => {
         if (this.pending !== w) return;
+        reportEngineError(data.error || data.warning);
         if (data.error) return fallback();
         this.pending = undefined;
         this.ctx.release(w);
@@ -372,14 +390,10 @@ export class CoachPanel {
                 Math.abs(diff).toFixed(1) +
                 " 目。";
         const text = context + title + explain(g, move) + estimate;
-        if (compare) this.demo(g, [], text, name);
-        else this.note(text, name);
+        if (compare) this.demo(g, [], text, name, 0, move);
+        else this.note(text, name, move);
         if (move !== null) {
-          if (compare)
-            document
-              .querySelectorAll("#board .intersection")
-              [move]?.setAttribute("data-advice", "");
-          else this.pin(move);
+          if (!compare) this.pin(move);
           this.action("试下这手", () =>
             this.demo(
               g,
@@ -392,18 +406,21 @@ export class CoachPanel {
         }
         if (win !== undefined && lead !== undefined) {
           const estimatePosition = () => {
-            el("coach-note").textContent =
+            this.cues.show(
               text +
-              "\n" +
-              side(g.turn) +
-              "棋胜率约 " +
-              Math.round(win * 100) +
-              "%，预计" +
-              (lead >= 0 ? "领先" : "落后") +
-              Math.abs(lead).toFixed(1) +
-              " 目（贴 " +
-              this.ctx.komi() +
-              "）。仅供参考，盘面明暗表示影响力。";
+                "\n" +
+                side(g.turn) +
+                "棋胜率约 " +
+                Math.round(win * 100) +
+                "%，预计" +
+                (lead >= 0 ? "领先" : "落后") +
+                Math.abs(lead).toFixed(1) +
+                " 目（贴 " +
+                this.ctx.komi() +
+                "）。仅供参考，盘面明暗表示影响力。",
+              g,
+              move,
+            );
           };
           if (showEstimate) estimatePosition();
           else this.action("形势估计", estimatePosition);
@@ -430,14 +447,18 @@ export class CoachPanel {
     text: string,
     name: string,
     step = 0,
+    recommended?: number | null,
   ) {
     const copy = restorePosition(start);
     for (const p of line.slice(0, step))
       if (copy.play(p)) return this.note("这条变化已不可用，请重新分析。");
     this.clear();
     this.pinned = false;
-    el("coach-note").textContent =
-      "演示 · " + (step ? commentary(copy, copy.history.length - 1) : text);
+    this.cues.show(
+      "演示 · " + (step ? commentary(copy, copy.history.length - 1) : text),
+      copy,
+      recommended,
+    );
     el("coach-engine").textContent = name;
     this.trial = true;
     el("board").inert = true;
