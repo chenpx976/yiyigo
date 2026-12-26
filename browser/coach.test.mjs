@@ -186,3 +186,126 @@ test(
     await p.waitForSelector('#board[data-stone-count="2"]');
   },
 );
+
+test(
+  "phone coach keeps moves, explanations and controls in one viewport",
+  { timeout: 60000 },
+  async (t) => {
+    const p = await setup(t);
+    const check = async (mode = "play") => {
+      await p.evaluate(
+        () =>
+          new Promise((r) =>
+            requestAnimationFrame(() => requestAnimationFrame(r)),
+          ),
+      );
+      const state = await p.evaluate((mode) => {
+        const selectors = [
+          ".board-wrap",
+          "#coach-note",
+          "#coach-actions button",
+          "#coach-tools button",
+          "#coach header button",
+          "#status",
+          mode === "review" ? "#review-panel" : "#play-panel",
+        ];
+        const outside = Array.from(
+          document.querySelectorAll(selectors.join(",")),
+        )
+          .filter((item) => {
+            const b = item.getBoundingClientRect();
+            return (
+              b.width &&
+              b.height &&
+              (b.top < 0 ||
+                b.left < 0 ||
+                b.right > innerWidth + 1 ||
+                b.bottom > innerHeight + 1)
+            );
+          })
+          .map((x) => x.id || x.textContent);
+        const note = document.querySelector("#coach-note");
+        return {
+          size: [innerWidth, innerHeight],
+          outside,
+          scroll: [scrollX, scrollY],
+          extra: [
+            document.documentElement.scrollWidth - innerWidth,
+            document.documentElement.scrollHeight - innerHeight,
+          ],
+          lines:
+            note.clientHeight / parseFloat(getComputedStyle(note).lineHeight),
+          height: note.clientHeight,
+          content: note.scrollHeight,
+          paging: !document.querySelector("#coach-page").hidden,
+        };
+      }, mode);
+      assert.deepEqual(state.outside, [], JSON.stringify(state));
+      assert.deepEqual(state.scroll, [0, 0]);
+      assert.deepEqual(state.extra, [0, 0], JSON.stringify(state));
+      assert.ok(
+        state.lines >= 2 && Number.isInteger(state.lines),
+        JSON.stringify(state),
+      );
+      if (state.content > state.height + 1)
+        assert.ok(state.paging, JSON.stringify(state));
+    };
+    await p.click('.header-tools [data-dialog="settings-dialog"]');
+    await p.selectOption("#opponent", "bot");
+    await p.click("#new");
+    for (const [j, i] of [40, 20, 60].entries()) {
+      await p.locator(".intersection").nth(i).click();
+      await p.waitForFunction(
+        (n) =>
+          document.querySelector("#move").innerText.includes("第 " + n + " 手"),
+        2 * j + 3,
+      );
+      assert.equal(await p.innerText("#coach-engine"), "KataGo b10");
+      await check();
+    }
+    const sizes = [
+      [390, 844],
+      [375, 667],
+      [320, 568],
+      [360, 740],
+      [430, 932],
+      [844, 390],
+      [667, 375],
+      [390, 664],
+      [568, 320],
+      [393, 727],
+    ];
+    for (const [width, height] of sizes) {
+      await p.setViewportSize({ width, height });
+      await check();
+      if (height === 844 || width === 844) {
+        await p.waitForTimeout(250);
+        await p.screenshot({ path: "artifacts/coach-play-" + width + ".png" });
+      }
+    }
+    await p.click("#coach-ask");
+    await p.fill("#coach-query", "谁领先");
+    await p.press("#coach-query", "Enter");
+    await p.waitForSelector("#coach-note:text('胜率')");
+    await p.setViewportSize({ width: 320, height: 568 });
+    await check();
+    // Keep pagination deterministic across different network suggestions.
+    await p.locator("#coach-note").evaluate((n) => {
+      n.textContent = n.textContent.repeat(3);
+    });
+    await p.waitForSelector("#coach-page");
+    const before = await p.locator(".board-wrap").boundingBox();
+    await p.click("#coach-page");
+    assert.ok(await p.locator("#coach-note").evaluate((n) => n.scrollTop > 0));
+    assert.deepEqual(await p.locator(".board-wrap").boundingBox(), before);
+    await p.click("#coach-review");
+    await check();
+    await p.click("#review-tab");
+    await p.waitForSelector("#next:enabled");
+    await p.click("#ask-coach");
+    for (const [width, height] of sizes) {
+      await p.setViewportSize({ width, height });
+      await check("review");
+    }
+  },
+);

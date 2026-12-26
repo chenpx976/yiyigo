@@ -101,7 +101,14 @@ export class CoachPanel {
     el("coach-last").onclick = () => this.last();
     el("coach-danger").onclick = () => this.risks();
     el("coach-review").onclick = () => this.report();
+    this.setupMobileReading();
+    el("coach-ask").onclick = () => {
+      const show = el("coach-ask").getAttribute("aria-expanded") !== "true";
+      el("coach-ask").setAttribute("aria-expanded", String(show));
+      if (show) this.query.focus();
+    };
     el("coach-form").onsubmit = (e) => {
+      this.query.blur();
       e.preventDefault();
       this.ask(this.query.value.trim());
     };
@@ -118,7 +125,48 @@ export class CoachPanel {
     });
   }
 
+  // Page long explanations in whole lines. Keep the board and controls stationary.
+  private setupMobileReading() {
+    const note = el("coach-note"),
+      next = el("coach-page"),
+      box = el("coach-copy");
+    let page = 0;
+    const layout = () => {
+      if (!box.clientHeight || getComputedStyle(note).overflowY !== "hidden") {
+        note.style.removeProperty("height");
+        next.hidden = true;
+        note.scrollTop = 0;
+        return;
+      }
+      const line = parseFloat(getComputedStyle(note).lineHeight);
+      const step = Math.max(1, Math.floor(box.clientHeight / line)) * line;
+      note.style.height = step + "px";
+      const count =
+        note.scrollHeight <= note.clientHeight + 1
+          ? 1
+          : Math.ceil(note.scrollHeight / step);
+      page %= count;
+      note.scrollTop = page * step;
+      next.hidden = count <= 1;
+      next.textContent = page + 1 + "/" + count + " ›";
+      next.setAttribute(
+        "aria-label",
+        "讲解第 " + (page + 1) + " 页，共 " + count + " 页，点按翻页",
+      );
+    };
+    next.onclick = () => {
+      page++;
+      layout();
+    };
+    new ResizeObserver(layout).observe(box);
+    new MutationObserver(() => {
+      page = 0;
+      layout();
+    }).observe(note, { childList: true, characterData: true, subtree: true });
+  }
+
   private clear() {
+    el("coach-ask").setAttribute("aria-expanded", "false");
     this.stopSpeech();
     this.picking = false;
     this.pending?.terminate();
@@ -153,7 +201,8 @@ export class CoachPanel {
     this.panel.hidden = false;
     el("ask-coach").setAttribute("aria-expanded", "true");
     this.defaultNote();
-    this.panel.scrollIntoView({ block: "nearest" });
+    if (getComputedStyle(el("coach-note")).overflowY !== "hidden")
+      this.panel.scrollIntoView({ block: "nearest" });
   }
   sync(
     game: Go,
