@@ -4,7 +4,7 @@ import runtime from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded
 import { chooseMove, restorePosition } from "./position";
 import type { PositionData } from "./position";
 import { features, search } from "./kata";
-import type { Level, Advice } from "./kata";
+import type { Level, Advice, Network, Depth } from "./kata";
 import type { Go } from "./engine";
 
 ort.env.wasm.numThreads = 1;
@@ -12,14 +12,23 @@ ort.env.wasm.wasmPaths = {
   mjs: new URL(loader, self.location.href).href,
   wasm: new URL(runtime, self.location.href).href,
 };
-let cached: { model: string; session: ort.InferenceSession } | undefined;
+const networks: Record<Level, Network[]> = {
+  local: [],
+  b6: ["b6"],
+  b10: ["b10", "b6"],
+  b15: ["b15", "b10", "b6"],
+};
+let cached: { model: Network; session: ort.InferenceSession } | undefined;
 
-async function load(model: string, base: string) {
+async function load(model: Network, base: string, timeout: number) {
   if (cached?.model === model) return cached.session;
   const response = await fetch(new URL("ai/g170-" + model + "-v1.onnx", base), {
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(timeout),
   });
-  if (!response.ok) throw Error("模型请求失败 HTTP " + response.status + " " + response.statusText);
+  if (!response.ok)
+    throw Error(
+      "模型请求失败 HTTP " + response.status + " " + response.statusText,
+    );
   const session = await ort.InferenceSession.create(
     await response.arrayBuffer(),
     {
@@ -37,17 +46,21 @@ async function recommend(
   base: string,
   komi: number,
   played?: number | null,
+  depth?: Depth,
 ): Promise<Advice> {
-  const models =
-    level === "b10"
-      ? (["b10", "b6"] as const)
-      : level === "b6"
-        ? (["b6"] as const)
-        : [];
+  const models = networks[level];
+  const deadline = performance.now() + (level === "b15" ? 55000 : 24000);
   const errors: string[] = [];
-  for (const model of models) {
+  for (const [i, model] of models.entries()) {
     try {
-      const session = await load(model, base);
+      const reserve = 4000 * (models.length - i - 1);
+      const remaining = Math.floor(deadline - performance.now()) - reserve;
+      const limit = model === "b15" ? 35000 : 12000;
+      const session = await load(
+        model,
+        base,
+        Math.max(0, Math.min(limit, remaining)),
+      );
       const result = await search(
         game,
         async (g) => {
@@ -70,6 +83,7 @@ async function recommend(
         model,
         komi,
         played,
+        depth,
       );
       return { ...result, warning: errors.join("\n") };
     } catch (e) {
@@ -77,13 +91,18 @@ async function recommend(
       console.warn("KataGo", model, String(e));
     }
   }
-  return { move: chooseMove(game), engine: "local", warning: errors.join("\n") };
+  return {
+    move: chooseMove(game),
+    engine: "local",
+    warning: errors.join("\n"),
+  };
 }
 
 interface Request {
   id: number;
   position: PositionData;
   level?: Level;
+  depth?: Depth;
   base: string;
   komi?: number;
   played?: number | null;
@@ -97,6 +116,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       base,
       komi,
       data.played,
+      data.depth,
     );
     self.postMessage({ id, ...advice });
   } catch (error) {

@@ -2,7 +2,29 @@ import { Go } from "./engine";
 import type { Cell, Color } from "./engine";
 import { groups, restorePosition } from "./position";
 
-export type Level = "local" | "b6" | "b10";
+export type Network = "b6" | "b10" | "b15";
+export type Level = "local" | Network;
+export type Depth = "quick" | "standard" | "deep";
+
+// Time limits apply to tree exploration after evaluating the root position.
+const budgets: Record<Network, Record<Depth, { visits: number; ms: number }>> = {
+  b6: {
+    quick: { visits: 2, ms: 120 },
+    standard: { visits: 4, ms: 240 },
+    deep: { visits: 16, ms: 750 },
+  },
+  b10: {
+    quick: { visits: 6, ms: 300 },
+    standard: { visits: 24, ms: 850 },
+    deep: { visits: 72, ms: 2300 },
+  },
+  b15: {
+    quick: { visits: 8, ms: 500 },
+    standard: { visits: 32, ms: 1600 },
+    deep: { visits: 96, ms: 4200 },
+  },
+};
+
 export interface Recommendation {
   moves: (number | null)[];
   ratings: { point: number; score: number }[];
@@ -200,14 +222,16 @@ function recommendation(edges: Edge[]): Recommendation {
 export async function search(
   game: Go,
   evaluate: (g: Go) => Promise<Estimate>,
-  engine: "b6" | "b10",
+  engine: Network,
   komi: number,
   played?: number | null,
+  depth: Depth = "standard",
 ): Promise<Advice> {
   const root = await evaluate(game);
   const edges = expand(game, root.policy);
-  const deadline = performance.now() + (engine === "b6" ? 240 : 850);
-  for (let visit = 0; visit < (engine === "b6" ? 4 : 24); visit++) {
+  const budget = budgets[engine][depth];
+  const deadline = performance.now() + budget.ms;
+  for (let visit = 0; visit < budget.visits; visit++) {
     const g = restorePosition(game);
     const path: Edge[] = [];
     let options = edges;

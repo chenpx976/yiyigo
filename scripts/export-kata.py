@@ -11,6 +11,7 @@ from onnx import helper as h, numpy_helper
 networks = {
     "f57fddf4672364d385d6ab177364ab819810d1123e229cb2649c4f337a2160b1": "b6",
     "1a8e05a4ea3fca20dab79410cbb566c760767fcdd2fa0b701cfe259a84cc8b04": "b10",
+    "1579a64e6190c3a8d73eeb96feb4dee1879f9e5e114279b15d6c56dbab3b0f78": "b15",
 }
 source = Path(sys.argv[1])
 model = networks[hashlib.sha256(source.read_bytes()).hexdigest()]

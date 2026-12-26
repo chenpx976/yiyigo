@@ -28,7 +28,7 @@ self.addEventListener('fetch', event => {
   const relative=url.pathname.slice(scope.pathname.length);
   if(request.mode==='navigate'&&(relative===''||relative==='index.html')){
     event.respondWith(caches.open(SHELL).then(cache=>cache.match(absolute('index.html'))).then(cached=>cached||fetch(request)));
-  }else if(/^(ai\/g170-b(6|10)-v1\.onnx|assets\/ort-wasm-[^/]+\.(wasm|mjs))$/.test(relative)){
+  }else if(/^(ai\/g170-b(6|10|15)-v1\.onnx|assets\/ort-wasm-[^/]+\.(wasm|mjs))$/.test(relative)){
     event.respondWith((async()=>{
       if(request.cache==="reload")return fetch(request);
       let cache;

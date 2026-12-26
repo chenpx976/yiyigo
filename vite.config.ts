@@ -10,6 +10,7 @@ export default defineConfig({
       runtime: statSync("node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm").size,
       b6: statSync("public/ai/g170-b6-v1.onnx").size,
       b10: statSync("public/ai/g170-b10-v1.onnx").size,
+      b15: statSync("public/ai/g170-b15-v1.onnx").size,
     }),
     "import.meta.env.VITE_APP_BUILD": JSON.stringify(new Date().toISOString()),
   },
