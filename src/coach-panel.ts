@@ -4,6 +4,8 @@ import { cutCandidates } from "./tactical-hints";
 import {
   beforeMove,
   commentary,
+  turnLesson,
+  observation,
   countLiberties,
   danger,
   explain,
@@ -13,7 +15,7 @@ import {
 import { coord, restorePosition } from "./position";
 import { indexOfPoint } from "./lessons/course";
 import type { Advice, Level } from "./kata";
-import type { Go } from "./engine";
+import { analyzeMove, type Go, type HistoryEntry } from "./engine";
 
 const el = (id: string) => document.getElementById(id)!;
 export function engineLabel(actual: Level, requested: string) {
@@ -41,6 +43,12 @@ export class CoachPanel {
   private pending?: Worker;
   private alarm?: ReturnType<typeof setTimeout>;
   private pinned = false;
+  // A selected stone, lesson or review may temporarily hide the analysis.
+  // Key it by the actual move, never by a reusable turn number.
+  private replies = new WeakMap<
+    HistoryEntry,
+    { engine: string; point?: number | null; level: string }
+  >();
   private bot = false;
   private busy = false;
   private disabled = false;
@@ -210,6 +218,7 @@ export class CoachPanel {
     bot: boolean,
     disabled: boolean,
     engine?: string,
+    reply?: number | null,
   ) {
     this.clear();
     this.pinned = false;
@@ -217,7 +226,10 @@ export class CoachPanel {
     this.selected = selected;
     this.bot = bot;
     this.busy = bot && game.turn === 2 && !game.ended;
-    this.engine = engine || "本机讲解";
+    const last = game.history.at(-1);
+    if (last && engine)
+      this.replies.set(last, { engine, point: reply, level: this.level.value });
+    this.engine = this.currentReply()?.engine ?? "本机讲解";
     this.disabled = disabled;
     el("ask-coach").hidden = disabled;
     if (disabled) this.close();
@@ -247,14 +259,28 @@ export class CoachPanel {
       .querySelectorAll("#board .intersection")
       [point]?.setAttribute("data-advice", "");
   }
+  private currentReply() {
+    const last = this.game.history.at(-1);
+    const value = last && this.bot ? this.replies.get(last) : undefined;
+    return value?.level === this.level.value ? value : undefined;
+  }
   private last() {
     const g = this.game;
     const index = g.history.length - 1;
     const mine = this.bot && index > 0 && g.history[index].color === 2;
-    this.note(
-      (mine ? commentary(g, index - 1) + "\n" : "") + commentary(g, index),
-    );
-    if (index >= 0 && !this.busy && !g.ended) {
+    const { text, plan } = turnLesson(g, this.bot, this.currentReply()?.point);
+    this.note(text);
+    const point = plan.point,
+      threat = plan.threat;
+    if (point !== undefined)
+      this.action("试下 " + coord(point, g.n), () =>
+        this.demo(g, [point], text, "应对演示", 1),
+      );
+    if (threat !== undefined)
+      this.action("不救会怎样", () =>
+        this.demo(g, [null, threat], text, "假设先停一手", 2),
+      );
+    if (index >= 0 && !this.busy && !g.ended && threat === undefined) {
       const j = mine ? index - 1 : index;
       this.action(mine ? "再看我的一手" : "回看这手", () => this.replay(j));
     }
@@ -287,7 +313,7 @@ export class CoachPanel {
         ? c.color === this.game.turn
           ? "哪块棋只剩一口气了？试着找一手让它长出去。"
           : "对方有棋只剩一口气。你能找到最后那个空点吗？"
-        : "先看角，再看边。找一个既有发展空间，又不会挤住自己出路的点。",
+        : observation(this.game),
     );
     if (c)
       this.action("圈出棋块", () => {
@@ -480,6 +506,12 @@ export class CoachPanel {
   private ask(q: string) {
     const g = this.game;
     this.query.value = "";
+    if (
+      /怎么应|如何应|怎么回|怎么接|如何回|怎么办|意图|对方.*想|为什么.*这么|为啥.*这么/.test(
+        q,
+      )
+    )
+      return this.last();
     const key = q.toUpperCase().match(/[A-Z]\d+/)?.[0];
     if (key) {
       let i: number;
@@ -490,13 +522,19 @@ export class CoachPanel {
           "坐标不在当前棋盘内。围棋列号跳过 I，行号从下往上数。",
         );
       }
+      if (i === g.history.at(-1)?.move && /为什么|为啥|怎么走/.test(q))
+        return this.last();
       if (/眼|活|死/.test(q)) return this.eyes(i);
       if (g.ended && !g.board[i]) return this.report();
-      this.note(
-        g.board[i] ? countLiberties(g, i) : key + " · " + explain(g, i),
-      );
+      const a = g.board[i] ? null : analyzeMove(g, i);
+      const detail = a ? explain(g, i) : countLiberties(g, i);
+      const count =
+        a && !a.error && !detail.includes("口气")
+          ? "落下后这块棋有 " + a.liberties + " 口气。"
+          : "";
+      this.note(a ? key + " · " + detail + count : detail);
       this.pin(i);
-      if (!g.board[i] && !this.busy && !restorePosition(g).play(i))
+      if (a && !this.busy && !a.error)
         this.action("试下这手", () =>
           this.demo(g, [i], explain(g, i), "本机试下", 1),
         );

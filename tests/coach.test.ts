@@ -4,6 +4,9 @@ import { Go } from "../src/engine";
 import {
   beforeMove,
   commentary,
+  turnLesson,
+  responsePlan,
+  observation,
   countLiberties,
   danger,
   explain,
@@ -81,4 +84,71 @@ test("ladder planes separate escapes from a trapped corner and preserve the inpu
   const encoded = features(corner, 7.5);
   assert.equal(encoded.board[14 * 81], 1);
   assert.equal(JSON.stringify(corner), saved);
+});
+
+test("the mobile game explains successive moves with reasons grounded in the exchange", () => {
+  const g = new Go(9);
+  const line = [40, 42, 20, 30, 60, 23, 24, 32, 56, 29, 21];
+  const notes: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    assert.equal(g.play(line[i]), null);
+    if (g.turn === 1) {
+      const before = JSON.stringify(g);
+      const { text, plan } = turnLesson(g, true, line[i + 1]);
+      assert.equal(plan.point, line[i + 1]);
+      assert.equal(JSON.stringify(g), before);
+      notes.push(text);
+    }
+  }
+  assert.match(notes[0], /E5.*F5.*限制.*\n.*C7.*左上角/);
+  assert.match(notes[1], /C7 和 E5.*靠拢/);
+  assert.match(notes[2], /D6.*右上角.*\n.*G7.*F7.*4 气减到 3/);
+  assert.match(notes[3], /G7.*F7.*3 气增到 5 气/);
+  assert.match(notes[4], /D6.*C7.*4 气减到 3 气/);
+  assert.doesNotMatch(notes.join(""), /借两条边|沿边发展|落下后这块棋/);
+  assert.match(observation(g), /C6.*C7/);
+  assert.equal(commentary(g, 1), notes[0].split("\n")[1]);
+});
+test("atari plans verify the escape and the consequences of ignoring the threat", () => {
+  const g = position();
+  const { text, plan } = turnLesson(g, true, 60);
+  assert.match(text, /D5、E6.*E5.*只剩 E4.*\n.*E4.*3 口气/);
+  assert.equal(plan.point, 49);
+  assert.equal(plan.threat, 49);
+  const trial = beforeMove(g, 5);
+  trial.play(41);
+  trial.play(null);
+  assert.equal(trial.play(plan.threat!), null);
+  assert.equal(trial.board[40], 0);
+  assert.equal(g.board[40], 1);
+  assert.equal(responsePlan(new Go(9)).point, undefined);
+});
+test("a countercapture can save stones even when a simple extension is illegal", () => {
+  const g = new Go(9);
+  // Black C7 cannot extend at C6. White C8 has only C9.
+  for (const p of [20, 10, 12]) g.board[p] = 1;
+  for (const p of [11, 19, 21, 28, 30, 38]) g.board[p] = 2;
+  g.play(null, 2);
+  assert.match(explain(g, 29), /禁入点/);
+  const plan = responsePlan(g);
+  assert.equal(plan.point, 2);
+  assert.match(plan.text, /反提/);
+  assert.equal(g.play(plan.point), null);
+  assert.equal(g.group(20).liberties.size, 2);
+});
+test("a reply can block one route without claiming a cut", () => {
+  const g = new Go(9);
+  for (const p of [40, 42, 20, 30, 60, 23]) assert.equal(g.play(p), null);
+  assert.match(turnLesson(g, true, 31).text, /E6.*E5.*F7 和 D6.*一条路.*绕开/);
+  assert.doesNotMatch(turnLesson(g, true, 40).text, /可试 E5/);
+});
+
+test("the next exchange does not keep replaying an unrelated old atari", () => {
+  const g = position();
+  assert.equal(responsePlan(g).point, 49);
+  g.play(72);
+  g.play(70);
+  assert.equal(g.group(40).liberties.size, 1);
+  assert.notEqual(responsePlan(g).point, 49);
+  assert.equal(responsePlan(g, 49).point, 49);
 });

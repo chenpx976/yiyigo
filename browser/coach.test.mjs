@@ -95,6 +95,21 @@ test(
     for (const i of [40, 39, 0, 31, 8, 41]) await play(i);
     const saved = await save();
     await p.click("#ask-coach");
+    assert.match(await p.innerText("#coach-note"), /D5、E6.*只剩 E4/);
+    await p.getByText("不救会怎样", { exact: true }).click();
+    assert.match(await p.innerText("#coach-note"), /提掉 1 子/);
+    await p.locator("#coach").getByText("回到原局", { exact: true }).click();
+    await p.getByText("试下 E4", { exact: true }).click();
+    assert.match(await p.innerText("#coach-note"), /救出.*3 口气/);
+    await p.locator("#coach").getByText("回到原局", { exact: true }).click();
+    assert.equal(await save(), saved);
+    await p.fill("#coach-query", "白为什么下在 F5，我该怎么应对？");
+    await p.press("#coach-query", "Enter");
+    assert.match(
+      await p.innerText("#coach-note"),
+      /E5.*只剩 E4.*\n.*E4.*3 口气/,
+    );
+    await p.screenshot({ path: "artifacts/coach-response.png" });
     await p.click("#coach-hint");
     await p.getByText("圈出棋块", { exact: true }).click();
     assert.match(await p.innerText("#coach-note"), /E4/);
@@ -261,6 +276,14 @@ test(
         2 * j + 3,
       );
       assert.equal(await p.innerText("#coach-engine"), "KataGo b10");
+      assert.match(await p.innerText("#coach-note"), /你可试/);
+      assert.ok(
+        await p
+          .locator("#coach-actions button")
+          .first()
+          .innerText()
+          .then((text) => text.startsWith("试下 ")),
+      );
       await check();
     }
     const sizes = [
