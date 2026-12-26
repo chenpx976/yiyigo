@@ -5,6 +5,7 @@ import { explain, side } from "./coach";
 
 export interface Presentation {
   text: string;
+  prompt?: boolean;
   game: Go;
   suggestion?: Recommendation;
 }
@@ -90,6 +91,8 @@ export class Narrator {
     private voice: SpeechSynthesisVoice | undefined,
     private show: (beat: Beat) => void,
     private finish: (completed: boolean) => void,
+    private speed = () => 1,
+    private subtitles = false,
   ) {}
 
   play(beats: Generator<Beat>) {
@@ -100,6 +103,7 @@ export class Narrator {
       const beat = result.value;
       if (!this.voice) {
         if (
+          !this.subtitles &&
           !beat.index &&
           !beat.scene &&
           !beat.step &&
@@ -107,14 +111,20 @@ export class Narrator {
         )
           return next();
         this.show(beat);
-        this.timer = window.setTimeout(next, beat.step ? 1800 : 1200);
+        this.timer = window.setTimeout(
+          next,
+          Math.max(
+            beat.step ? 1800 : 1200,
+            this.subtitles ? beat.words.length * 210 : 0,
+          ) / this.speed(),
+        );
         return;
       }
       const phrase = new SpeechSynthesisUtterance(beat.words);
       this.current = phrase;
       phrase.voice = this.voice;
       phrase.lang = this.voice.lang;
-      phrase.rate = 0.9;
+      phrase.rate = 0.9 * this.speed();
       this.timer = window.setTimeout(
         () => this.finish(false),
         Math.max(20000, beat.words.length * 900),

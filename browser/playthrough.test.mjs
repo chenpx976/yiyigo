@@ -1,4 +1,4 @@
-import { startBot } from "./menu.mjs";
+import { choose,startBot } from "./menu.mjs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
@@ -11,7 +11,8 @@ test('repeated games, staged size, cancelled/new game after replay and replay bo
   for(const i of [n+1,2*n+2,n+2,2*n+3,n+3,3*n+3])await page.locator('.intersection').nth(i).click();await page.click('#undo');await page.click('#undo');await page.click('#pass');assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'4');
  }
  await newDialog();accept=false;await page.click('#new');assert.ok(await page.locator('#new-dialog').isVisible());assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'4');await page.keyboard.press('Escape');
- await page.click('#review-tab');await page.waitForFunction(()=>document.querySelector('#timeline').max==='175');assert.ok(await page.locator('#prev').isDisabled());await page.locator('#timeline').fill('175');await page.locator('#timeline').dispatchEvent('input');assert.ok(await page.locator('#next').isDisabled());await page.click('#auto');await page.waitForFunction(()=>document.querySelector('#auto').textContent==='暂停回放');await page.click('#auto');
+ await page.click('#review-tab');await page.waitForFunction(()=>document.querySelector('#timeline').max==='175');assert.ok(await page.locator('#prev').isDisabled());await page.locator('#timeline').fill('175');await page.locator('#timeline').dispatchEvent('input');assert.ok(await page.locator('#next').isDisabled());await choose(page,"playback-mode","replay");
+  await page.click('#auto');await page.waitForFunction(()=>document.querySelector('#auto').textContent==='暂停回放');await page.click('#auto');
  await page.click('#play-tab');await newDialog();await page.check('[name=size][value="9"]');await page.click('#new');assert.ok(await page.locator('#new-dialog').isVisible());assert.equal(await page.locator('#play-tab').getAttribute('aria-pressed'),'true');accept=true;await page.click('#new');assert.equal(await page.locator('#play-tab').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('.intersection').count(),81);assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'0');await page.waitForTimeout(1100);assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'0');
  await startBot(page);await page.locator('.intersection').nth(40).click();await page.waitForFunction(()=>document.querySelector('#board').dataset.stoneCount==='2');await page.click('#undo');assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'0');
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'artifacts/playtest-after-mobile.png',fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);

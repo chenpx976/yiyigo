@@ -85,6 +85,7 @@ test('replay bursts preserve the final board and reuse hit targets', { timeout: 
       assert.equal(sample.tabStops, 0);
     }
     assert.match(await page.locator('#timeline').getAttribute('aria-valuetext'), /^第 150 \/ \d+ 手$/);
+    await choose(page, "playback-mode", "replay");
     for (const [button, expectedMove] of [['prev', 9], ['next', 11], ['auto', 10]]) {
       await page.evaluate(button => {
         const timeline = document.querySelector('#timeline');

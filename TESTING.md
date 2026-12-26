@@ -1,3 +1,11 @@
+# 手机陪练、试走与名局播放器（2026-12-26）
+
+[陪练](artifacts/coach-play-390.png)与[横屏](artifacts/coach-play-844.png)在 10 种 Chromium 视口检查棋盘、讲解与操作是否同屏，最小竖屏 320 × 568。长讲解按整行翻页。[试走](artifacts/coach-rehearse.png)中点已占位置会提示重选，换点和取消都不改存档，确认后才触发陪练应手。触摸测试另检查了演示暂停后恢复原局。
+
+[播放方式](artifacts/player-modes.png)覆盖逐手、精华、[猜棋](artifacts/coach-quiz.png)和纯回放。390 × 844 触摸视口使用本地中文语音和 1.25 倍速，观察到 [D4 试演](artifacts/player-voice.png)时实战游标仍是 1，讲完进入第二手，暂停后实战有两颗子。375 × 667 模拟无中文语音时，[字幕](artifacts/player-touch.png)和演示继续推进。暂停后切谱，进度保持在新谱第 0 手。浏览器静音，未核对真机扬声器时延、发音和移动系统语音权限。精华按棋形事件选取，未校验胜率变化。
+
+npm run check 通过 296 项单元测试和生产构建。33 项浏览器用例并发运行通过 31 项，期间 Vite 缓存重命名冲突，眼形和延迟应手测试超时。串行复测这两项及 5 项手机和讲解用例全部通过。另检查 Pixi 测试页快速落子和撤销，李世石对 AlphaGo 第一局第 180 手画布截图与改动前逐字节一致。
+
 # 新局、单页导航与 AI 分档（2026-12-26）
 
 Chromium 触摸视口下，在 [390 × 844 新局](artifacts/new-game-mobile.png)选择 13 路和挑战，浏览器返回后核对原局存档未变。在 [320 × 568 短屏](artifacts/new-game-small.png)滚动到深入档后取消，仍保留两颗棋子。短屏表单需要滚动。切换自由对弈、[棋谱菜单](artifacts/record-picker-mobile.png)再前进和后退，棋盘画布保持挂载。

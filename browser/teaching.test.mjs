@@ -184,6 +184,7 @@ test(
     assert.equal(await page.getAttribute("#board", "data-stone-count"), "1");
     await click("名局回响");
     await click("下一手");
+    await page.click("[data-dialog=record-dialog]");
     await click("猜下一手");
     await click("看实战");
     await click("回到原局");

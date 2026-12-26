@@ -70,11 +70,23 @@ export class CoachCues {
     let offset = 0;
     const hits = this.board.querySelectorAll(".intersection");
     const content = document.createDocumentFragment();
+    let line: DocumentFragment | HTMLElement = content;
     for (const key of display.split(/\b([A-HJ-T](?:1[0-9]|[1-9]))\b/g)) {
       const start = offset;
       offset += key.length;
       if (!/^[A-HJ-T]\d{1,2}$/.test(key)) {
-        content.append(key);
+        if (
+          view.prompt &&
+          key.includes("\n") &&
+          offset > text.lastIndexOf("\n")
+        ) {
+          const split = key.lastIndexOf("\n");
+          line.append(key.slice(0, split));
+          line = document.createElement("span");
+          line.className = "prompt";
+          content.append(line);
+          line.append(key.slice(split + 1));
+        } else line.append(key);
         continue;
       }
       let i: number;
@@ -139,7 +151,7 @@ export class CoachCues {
       };
       this.offsets.set(start, { cue, link });
       cue.links.push(link);
-      content.append(link);
+      line.append(link);
     }
     this.note.append(content);
     this.play.hidden = !this.points.size;

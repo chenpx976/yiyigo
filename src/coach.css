@@ -262,7 +262,6 @@
     & .review-transport button, & .review-top button, & .review-top select {min-height:32px;padding:3px 6px}
     & .review-top .field {font-size:0;gap:0}
     & .review-top select {font-size:12px}
-    & #guess-move {white-space:nowrap}
     & #timeline {flex:1;order:0;min-width:24px}
     & #review-count {min-width:0}
     &:has(#review-panel:not([hidden])) {--reserve:416px}
@@ -273,9 +272,6 @@
   body:has(#coach:not([hidden])) {
     --head:44px;--reserve:342px;--gap:4px;--tap:33px;
     &:has(#review-panel:not([hidden])) {--reserve:378px}
-    & #coach:not(:has(#coach-form[hidden])) #coach-ask {display:block}
-    & #coach:has(#coach-ask[aria-expanded=false]) #coach-form,
-    & #coach:has(#coach-ask[aria-expanded=true]) #coach-tools {display:none}
     & #coach-note {font-size:14px;line-height:19px}
     & #coach #coach-ask[aria-expanded=true] {color:#f1d49d;background:#ffffff10}
     & #coach button {font-size:12px}
@@ -377,19 +373,129 @@ body #coach #coach-note button[data-kind][aria-pressed=true] {color:#102a24;back
 @container (min-width:30px) {
   .coach-mark[data-rank]::after {content:attr(data-score) "\A" attr(data-key);white-space:pre; text-align:center; font-size:clamp(10px,32cqi,17px)}
 }
-#coach[data-playing] :is(#coach-actions,#coach-tools,#coach-form) {opacity:.48}
 @container (max-width:18px) {
   .coach-mark::after, .coach-mark[data-rank]::after {font-size:clamp(6px,44cqi,8px)}
   .coach-mark.focused::after {font-size:11px;background:#16372f;color:white;inset:-4px}
+  .coach-mark[data-kind=white].focused::after {color:#102b21;background:#fffdf1;text-shadow:none}
+  .coach-mark[data-kind=black].focused::after {background:#171b18}
+  .coach-mark:is([data-kind=white],[data-kind=black]).focused::after {box-shadow:0 0 0 2px #ffe2a6,0 0 0 3px #25372d}
 }
 
-#auto-lesson {
-  white-space:nowrap; font-size:12px; padding:6px 8px;
-  color:#99f0d5; border-color:#87e4c855;
-}
-#auto-lesson[aria-pressed=true] {background:#9ee5ce;color:#102c27}
+
+#menu-playback-mode .menu-options label {display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-weight:600}
+#menu-playback-mode input {grid-row:span 2}
+#menu-playback-mode small {color:#bcd0c5;font-weight:400;font-size:13px}
+#review-panel #auto {color:#142d26;background:#edd49f;white-space:nowrap;font-weight:600;min-width:76px}
+#review-panel #auto[aria-pressed=true] {background:#98e3cb}
+#review-panel #menu-playback-mode-button {color:#a6e9d6;white-space:nowrap}
 .review-top select {min-width:0}
+#review-panel #speed {min-width:48px;font-variant-numeric:tabular-nums}
+#coach-caption {position:relative;overflow:auto;line-height:1.65;min-height:0;font-size:17px;margin:8px 0;color:#cfe1d3}
+#coach-caption mark {color:#ffe2a9;background:#e8bb6620;border-radius:4px;font-weight:600}
+#coach:has(#coach-caption:not([hidden])) :is(#coach-copy,#coach-page),
+.arena:has(#review-panel[data-listening]) #coach :is(#coach-tools,#coach-form,#coach-ask,#coach-guide,#coach-read),
+#coach[data-playing] :is(#coach-actions,#coach-form,#coach-tools,#coach-ask),
+#coach:has(#coach-tools[hidden]) #coach-ask {display:none}
 @media (max-width:760px), (max-height:540px) and (orientation:landscape) {
   #review-panel .review-top {gap:4px}
   #review-panel .review-top button {font-size:12px;padding-inline:4px;white-space:nowrap}
+}
+@media (max-width:640px), (max-height:540px) and (orientation:landscape) {
+  body:has(#coach:not([hidden])) {
+    --reserve:325px;
+    &:has(#review-panel:not([hidden])) {--reserve:355px}
+    & #coach #coach-ask {display:block}
+    & #coach:has(#coach-ask[aria-expanded=false]) :is(#coach-tools,#coach-form),
+    & #coach:has(#coach-ask[aria-expanded=true]) #coach-actions {display:none}
+    & #coach:has(#coach-ask[aria-expanded=true]) #coach-ask {color:#ffdf97;background:#fff1}
+    & #coach:has(#coach-ask[aria-expanded=true]) #coach-tools {display:flex;flex-wrap:nowrap}
+    & #coach-actions button {border-radius:12px;font-weight:600;min-height:40px;flex:1}
+    & #coach-actions:has(button:nth-child(3)) button {font-size:14px}
+    & #coach-actions button:first-child {background:#f0d69f}
+    & #coach {background:linear-gradient(120deg,#1d4036,#122f2a);padding-inline:12px}
+    & #coach-note {line-height:23px;font-size:16px}
+    & #coach header {padding-bottom:3px;border-bottom:1px solid #ffffff14}
+    & #coach-copy {margin-top:6px}
+    & #coach header button {min-height:32px}
+    & #review-panel .review-transport button {min-height:38px}
+    & #review-panel .review-top button {min-height:36px}
+    & #review-panel #prev,& #review-panel #next {font-size:19px;min-width:36px}
+    & #review-count {font-size:11px;white-space:nowrap}
+    & #coach-caption {flex:1;padding:8px 3px}
+    &:has(#review-panel[data-listening]) {
+      & .position-ribbon,& .arena-head,& #status,& #coach #coach-ask,& #coach #coach-guide,& #coach #coach-read {display:none}
+      & #coach {margin-top:6px}
+      & #coach-tools,& #coach-form {display:none}
+
+    }
+    & #coach[data-playing] #coach-ask,& #coach:has(#coach-tools[hidden]) #coach-ask {display:none}
+  }
+  @media (max-height:740px) {
+    body:has(#coach:not([hidden])) {
+      & #coach-note {font-size:14px;line-height:19px}
+      & #coach-copy {margin-top:2px}
+      & #coach-actions button {min-height:34px}
+      & #coach-actions:has(button:nth-child(3)) button {font-size:12px}
+      & #coach-caption {padding:0;margin:3px 0}
+    }
+  }
+  @media (max-height:610px) {
+    body:has(#coach:not([hidden])) {
+      & #coach {padding-inline:6px}
+      & #coach-note {font-size:13px;line-height:17px}
+      & #coach header button {min-height:26px}
+      & #coach header {padding-bottom:0}
+      & #review-panel .review-transport button,& #review-panel .review-top button {min-height:30px}
+    }
+  }
+}
+@container (max-width:22px){
+  .coach-mark:not([data-rank]):not(.focused):is([data-kind=black],[data-kind=white])::after{content:"";background:none}
+  .coach-mark[data-rank]::after{font-size:clamp(7px,47cqi,10px);font-variant-numeric:tabular-nums;letter-spacing:-.09em}
+  .coach-mark.focused {outline-width:1px;box-shadow:0 0 0 3px #143629,0 0 9px 4px var(--cue)}
+}
+#review-panel #menu-playback-mode-button {width:auto;flex:none;padding-inline:9px}
+#review-panel .review-top .field {min-width:0}
+#review-panel #speed {flex:none}
+#coach[data-question]:not([data-playing]) #coach-guide {display:none}
+#coach[data-question] #coach-note .prompt {
+  display:block;margin-top:0.45em;color:#a5f0d8;font-weight:550;
+}
+#coach-caption {max-height:11em;white-space:pre-line;color:#b9cdc3}
+.arena:has(#review-panel[data-listening]) .coach-mark[data-rank]:not(.focused) {visibility:hidden}
+#review-panel[data-listening] .review-top .field,
+#review-panel[data-listening] .review-top [data-dialog] {display:none}
+#review-panel[data-listening] .review-top {justify-content:space-between}
+#review-panel[data-listening] .review-top::before {content:"播放速度";order:1;margin-left:auto;color:#a6bdb3;font-size:12px}
+#review-panel[data-listening] #speed {order:2}
+#coach[data-question] #coach-note {color:#e8ede4}
+
+@media (max-width:640px), (max-height:540px) and (orientation:landscape) {
+  body:has(#coach:not([hidden])) {
+    & #review-panel {min-width:0}
+    & #coach-actions {flex-wrap:nowrap}
+    & #coach #coach-actions:has(button:nth-child(4)) button {font-size:12px;padding-inline:2px}
+    & #coach header button {white-space:nowrap}
+    & #coach #coach-actions:has(button:nth-child(5)) {overflow:auto}
+    & #coach #coach-actions:has(button:nth-child(5)) button {flex:none;min-width:60px}
+    & #coach-caption {font-size:18px;line-height:1.7}
+    & #coach-caption mark {box-decoration-break:clone;-webkit-box-decoration-break:clone}
+    & #coach[data-question] #coach-note .prompt {margin-top:0}
+    & #review-panel .review-top #menu-playback-mode-button {padding-inline:6px}
+  }
+}
+@media(max-height:540px) and (orientation:landscape){
+  body:has(#coach:not([hidden])) {
+    & .arena {grid-template-columns:max(214px,var(--size)) minmax(0,1fr)}
+    & #review-panel #speed {min-width:42px}
+  }
+}
+@media(max-width:640px) and (orientation:portrait){
+  body:has(#coach:not([hidden])):has(#review-panel[data-listening]) {
+    --reserve:290px;
+    & .board-wrap {width:max(236px,var(--size))}
+  }
+}
+@media(max-height:680px){
+  body:has(#coach:not([hidden])) #coach-caption {font-size:15px;line-height:1.55}
 }

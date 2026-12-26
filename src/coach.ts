@@ -551,8 +551,10 @@ export function turnLesson(g: Go, bot: boolean, preferred?: number | null) {
     plan.point !== undefined
       ? `${who}可试 ${coord(plan.point, g.n)}，${plan.text}`
       : plan.text;
+  const context = heading + commentary(g, j);
   return {
-    text: heading + commentary(g, j) + (answer ? "\n" + answer : ""),
+    context,
+    text: context + (answer ? "\n" + answer : ""),
     plan,
   };
 }

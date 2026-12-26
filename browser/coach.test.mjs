@@ -1,9 +1,17 @@
-import { startBot } from "./menu.mjs";
+import { choose, startBot } from "./menu.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createServer, preview } from "vite";
 import { readdirSync } from "node:fs";
+
+async function more(p) {
+  if (
+    (await p.isVisible("#coach-ask")) &&
+    (await p.getAttribute("#coach-ask", "aria-expanded")) === "false"
+  )
+    await p.click("#coach-ask");
+}
 
 async function setup(t, dev = false) {
   const server = dev
@@ -132,6 +140,7 @@ test(
     assert.match(await p.innerText("#coach-note"), /救出.*3 口气/);
     await p.locator("#coach").getByText("回到原局", { exact: true }).click();
     assert.equal(await save(), saved);
+    await more(p);
     await p.fill("#coach-query", "白为什么下在 F5，我该怎么应对？");
     await p.press("#coach-query", "Enter");
     assert.match(
@@ -139,6 +148,7 @@ test(
       /E5.*只剩 E4.*\n.*E4.*3 口气/,
     );
     await p.screenshot({ path: "artifacts/coach-response.png" });
+    await more(p);
     await p.click("#coach-hint");
     await p.getByText("圈出棋块", { exact: true }).click();
     assert.match(await p.innerText("#coach-note"), /E4/);
@@ -157,10 +167,12 @@ test(
     await p.click("#ask-coach");
     await p.getByText("推荐下一手", { exact: true }).click();
     await p.waitForSelector("#coach-engine:text('KataGo b6')");
+    await more(p);
     await p.click("#coach-point");
     await play(49);
     assert.equal(await save(), saved);
     assert.match(await p.innerText("#coach-note"), /3 口气/);
+    await more(p);
     await p.fill("#coach-query", "E4 能下吗");
     await p.press("#coach-query", "Enter");
     assert.match(await p.innerText("#coach-note"), /3 口气/);
@@ -241,6 +253,7 @@ test(
     await p.waitForSelector("#next:enabled");
     await p.click("#next");
     await p.click("#ask-coach");
+    await more(p);
     await p.click("#coach-hint");
     await p.getByText("看推荐点", { exact: true }).click();
     await p.waitForSelector("#coach-engine:text('KataGo b10')");
@@ -321,13 +334,13 @@ test(
         2 * j + 3,
       );
       assert.equal(await p.innerText("#coach-engine"), "KataGo b10");
-      assert.match(await p.innerText("#coach-note"), /你可试/);
+      assert.match(await p.innerText("#coach-note"), /[？?]|对方已经停/);
       assert.ok(
         await p
           .locator("#coach-actions button")
           .first()
           .innerText()
-          .then((text) => text.startsWith("试下 ")),
+          .then((text) => text === "我来试试"),
       );
       await check();
     }
@@ -352,6 +365,7 @@ test(
       }
     }
     await p.click("#coach-ask");
+    await more(p);
     await p.fill("#coach-query", "谁领先");
     await p.press("#coach-query", "Enter");
     await p.waitForSelector("#coach-note:text('胜率')");
@@ -366,6 +380,7 @@ test(
     await p.click("#coach-page");
     assert.ok(await p.locator("#coach-note").evaluate((n) => n.scrollTop > 0));
     assert.deepEqual(await p.locator(".board-wrap").boundingBox(), before);
+    await more(p);
     await p.click("#coach-review");
     await check();
     await p.click("#review-tab");
@@ -499,19 +514,25 @@ test(
     const p = await setup(t);
     await controlledSpeech(p);
     await p.click("#review-tab");
-    await p.waitForSelector("#auto-lesson:enabled");
+    await p.waitForSelector("#auto:enabled");
+    await choose(p, "playback-mode", "replay");
     await p.click("#auto");
-    await p.click("#auto-lesson");
+    await choose(p, "playback-mode", "lesson");
+    await p.click("#auto");
     const cursor = () => p.inputValue("#timeline");
-    const active = () => p.getAttribute("#auto-lesson", "aria-pressed");
+    const active = () => p.getAttribute("#auto", "aria-pressed");
     const speaking = () =>
       p.waitForSelector("#coach[data-playing]", { timeout: 15000 });
     await speaking();
-    assert.equal(await p.innerText("#auto"), "自动回放");
+    assert.equal(await p.innerText("#auto"), "暂停讲解");
     assert.equal(await cursor(), "1");
     await p.waitForTimeout(1050);
     assert.equal(await cursor(), "1");
     assert.equal(await active(), "true");
+    await p.evaluate(() => {
+      window.utterance.onend();
+      window.utterance.onstart();
+    });
     await p.screenshot({ path: "artifacts/coach-auto.png" });
     const counts = await p.evaluate(() => {
       const counts = [];
@@ -533,17 +554,17 @@ test(
       () => document.querySelector("#timeline").value === "2",
     );
     await speaking();
-    await p.click("#auto-lesson");
+    await p.click("#auto");
     await p.evaluate(() => window.utterance.onend());
     await p.waitForTimeout(850);
     assert.equal(await cursor(), "2");
     assert.equal(await active(), "false");
-    await p.click("#auto-lesson");
+    await p.click("#auto");
     await speaking();
     await p.evaluate(() => window.utterance.onerror());
     assert.equal(await active(), "false");
     assert.match(await p.innerText("#coach-engine"), /暂停/);
-    await p.click("#auto-lesson");
+    await p.click("#auto");
     await p.click("#next");
     assert.equal(await active(), "false");
     assert.equal(await cursor(), "3");
@@ -552,7 +573,7 @@ test(
       e.dispatchEvent(new Event("input"));
       e.dispatchEvent(new Event("change"));
     });
-    await p.click("#auto-lesson");
+    await p.click("#auto");
     await speaking();
     await p.evaluate(() => {
       for (
@@ -566,3 +587,61 @@ test(
     assert.equal(await cursor(), await p.getAttribute("#timeline", "max"));
   },
 );
+
+test("phone rehearsal does not play until confirmed", async (t) => {
+  const p = await setup(t);
+  await startBot(p, "local");
+  const hits = p.locator(".intersection");
+  await hits.nth(40).click();
+  await p.waitForSelector('#board[data-stone-count="2"]');
+  const saved = () => p.evaluate(() => localStorage.getItem("yiyigo-v1"));
+  const before = await saved();
+  const action = (name) =>
+    p.locator("#coach-actions").getByText(name, { exact: true }).click();
+  await action("给点提示");
+  await action("我来试试");
+  await hits.nth(40).click();
+  assert.match(await p.innerText("#coach-note"), /换个空点/);
+  const target = await hits.evaluateAll((es) =>
+    es.findIndex((e) => e.getAttribute("aria-label").includes("空点")),
+  );
+  await hits.nth(target).click();
+  await p.waitForSelector('#board[data-stone-count="3"]');
+  assert.equal(await saved(), before);
+  await p.screenshot({ path: "artifacts/coach-rehearse.png" });
+  await action("换个点");
+  await p.waitForSelector('#board[data-stone-count="2"]');
+  await hits.nth(target).click();
+  await action("就下这里");
+  await p.waitForSelector('#board[data-stone-count="4"]');
+  assert.notEqual(await saved(), before);
+});
+
+test("guessing and digest follow the record without writing to play", async (t) => {
+  const p = await setup(t);
+  await controlledSpeech(p);
+  await p.click("#review-tab");
+  await p.waitForSelector("#next:enabled");
+  await choose(p, "playback-mode", "quiz");
+  await p.click("#speed");
+  await p.click("#auto");
+  await p.waitForSelector('#coach-note:text("猜猜看")');
+  await p.screenshot({ path: "artifacts/coach-quiz.png" });
+  await p.locator(".intersection").nth(0).click();
+  await p.waitForSelector("#coach[data-playing]");
+  await p.evaluate(() => window.utterance.onstart());
+  assert.match(await p.innerText("#coach-caption"), /你选了|猜中/);
+  assert.equal(await p.evaluate(() => window.utterance.rate), 1.125);
+  assert.equal(await p.inputValue("#timeline"), "1");
+  await p.click("#auto");
+  await p.click("#next");
+  await choose(p, "playback-mode", "highlights");
+  await p.click("#auto");
+  await p.waitForSelector("#coach[data-playing]");
+  assert.ok(Number(await p.inputValue("#timeline")) > 2);
+  await p.evaluate(() => window.utterance.onstart());
+  assert.match(await p.innerText("#coach-caption"), /跳过/);
+  await p.click("#auto");
+  await p.click("#play-tab");
+  assert.equal(await p.getAttribute("#board", "data-stone-count"), "0");
+});

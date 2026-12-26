@@ -49,6 +49,9 @@ function recommendation(
   return { moves: [point], ratings: [{ point, score: 100 }] };
 }
 interface Context {
+  play: (point: number) => void;
+  refreshPlayer: () => void;
+  speed: () => number;
   show: (game: Go, point: number) => void;
   pause: () => void;
   practice: (id: number, step: number) => void;
@@ -57,7 +60,7 @@ interface Context {
   komi: () => number;
   profile: () => Profile;
   record: () =>
-    | { moves: RecordMove[]; cursor: number; playing: boolean }
+    | { moves: RecordMove[]; cursor: number; intro: string; playing: boolean }
     | undefined;
 }
 
@@ -82,6 +85,21 @@ export class CoachPanel {
   private disabled = false;
   trial = false;
   private picking = false;
+  private trying = false;
+  private guess?: (point: number | null) => void;
+  get guessing() {
+    return !!this.guess;
+  }
+  askMove(text: string, answer: (point: number | null) => void) {
+    if (this.panel.hidden) this.open();
+    this.note(text, "互动猜棋");
+    this.guess = answer;
+    this.action("揭晓实战", () => answer(null));
+    this.ctx.refreshPlayer();
+  }
+  cancelGuess() {
+    if (this.guess) this.recordLesson();
+  }
   private analyzingRecord = false;
   private advance?: () => void;
   private betweenMoves?: number;
@@ -91,12 +109,10 @@ export class CoachPanel {
   }
   private setAdvance(next?: () => void) {
     this.advance = next;
-    const button = el("auto-lesson");
-    button.setAttribute("aria-pressed", String(!!next));
-    button.textContent = next ? "暂停讲解" : "自动讲解";
+    this.ctx.refreshPlayer();
   }
   pauseLesson() {
-    if (this.advance) this.stopSpeech();
+    if (this.advance || this.playback) this.stopSpeech();
   }
   // Bind only after sync has installed this move's lesson. A seek, close or
   // other interruption clears the continuation even while the AI is thinking.
@@ -129,6 +145,7 @@ export class CoachPanel {
     el("coach-tools").inert = false;
     el("coach-form").inert = false;
     this.panel.removeAttribute("data-playing");
+    el("coach-caption").hidden = true;
     if (restore && running.preview) {
       this.ctx.show(
         running.original.game,
@@ -171,6 +188,20 @@ export class CoachPanel {
             (beat.local ? "本机示例" : "试演") + " · 第 " + beat.step + " 手";
         }
         this.cues.highlight(beat.index);
+        if (continuous) {
+          const caption = el("coach-caption");
+          caption.hidden = false;
+          const text = this.cues.view?.text ?? beat.words;
+          const at = beat.index ?? 0;
+          const focus = document.createElement("mark");
+          focus.textContent = text.slice(at, at + beat.words.length);
+          caption.replaceChildren(
+            text.slice(0, at),
+            focus,
+            text.slice(at + beat.words.length),
+          );
+          caption.scrollTop = Math.max(0, focus.offsetTop - 12);
+        }
       },
       (completed) => {
         if (this.playback?.narrator !== narrator) return;
@@ -187,8 +218,10 @@ export class CoachPanel {
         this.setAdvance(next);
         this.betweenMoves = window.setTimeout(() => {
           if (this.advance === next && !document.hidden) next();
-        }, 600);
+        }, 600 / this.ctx.speed());
       },
+      this.ctx.speed,
+      continuous,
     );
     this.playback = {
       narrator,
@@ -202,12 +235,24 @@ export class CoachPanel {
     el("coach-tools").inert = true;
     el("coach-form").inert = true;
     this.panel.dataset.playing = "";
+    if (continuous) {
+      el("coach-caption").textContent = original.text;
+      el("coach-caption").hidden = false;
+    }
     if (continuous && !voice)
       el("coach-engine").textContent = "无中文语音 · 演示中";
     button.textContent = "停止";
     narrator.play(narration(original));
   }
   pick(i: number) {
+    if (this.guess) {
+      if (!this.game.board[i]) this.guess(i);
+      return true;
+    }
+    if (this.trying) {
+      this.tryPoint(i);
+      return true;
+    }
     if (!this.picking) return false;
     this.ask(coord(i, this.game.n));
     return true;
@@ -242,7 +287,8 @@ export class CoachPanel {
     el("coach-ask").onclick = () => {
       const show = el("coach-ask").getAttribute("aria-expanded") !== "true";
       el("coach-ask").setAttribute("aria-expanded", String(show));
-      if (show) this.query.focus();
+      el("coach-ask").textContent = show ? "返回" : "更多";
+      if (show) this.stopSpeech();
     };
     el("coach-form").onsubmit = (e) => {
       this.query.blur();
@@ -318,9 +364,16 @@ export class CoachPanel {
 
   private clear() {
     el("coach-ask").setAttribute("aria-expanded", "false");
+    el("coach-ask").textContent = "更多";
     this.analyzingRecord = false;
     this.stopSpeech(false);
     this.picking = false;
+    this.trying = false;
+    this.panel.removeAttribute("data-question");
+    if (this.guess) {
+      this.guess = undefined;
+      this.ctx.refreshPlayer();
+    }
     this.pending?.terminate();
     this.pending = undefined;
     clearTimeout(this.alarm);
@@ -390,15 +443,18 @@ export class CoachPanel {
     else if (this.game.ended) this.report();
     else if (this.selected >= 0 && this.game.board[this.selected])
       this.note(countLiberties(this.game, this.selected));
+    else if (this.bot && !this.busy && this.game.history.length)
+      this.question();
     else this.last();
   }
   private note(
     text: string,
     engine = this.engine,
     suggestion?: Recommendation,
+    prompt = false,
   ) {
     this.restore();
-    this.cues.show({ text, game: this.game, suggestion });
+    this.cues.show({ text, game: this.game, suggestion, prompt });
     el("coach-engine").textContent = engine;
   }
   private action(name: string, fn: () => void) {
@@ -418,6 +474,113 @@ export class CoachPanel {
     const last = this.game.history.at(-1);
     const value = last && this.bot ? this.replies.get(last) : undefined;
     return value?.profile === this.ctx.profile() ? value : undefined;
+  }
+  private freshRisk() {
+    const g = this.game,
+      last = g.history.at(-1)?.move;
+    return danger(g).find(
+      (c) =>
+        last == null ||
+        c.stones.has(last) ||
+        g.neighbors(last).some((i) => c.stones.has(i)),
+    );
+  }
+  private question(stage: "ask" | "try" | "hint" = "ask") {
+    const g = this.game,
+      risk = this.freshRisk();
+    const { context, plan } = turnLesson(
+      g,
+      true,
+      this.currentReply()?.response?.moves[0],
+    );
+    const own = risk?.color === g.turn;
+    const anchor = risk && coord(risk.anchor, g.n);
+    const prompt = risk
+      ? own
+        ? `看看 ${anchor} 这 ${risk.stones.size} 颗黑子，只剩一口气。怎么才能保住它们？`
+        : `白棋 ${anchor} 这一块只剩一口气。你能找到最后的空点吗？`
+      : observation(g);
+    if (stage === "ask")
+      this.note(context + "\n" + prompt, this.engine, undefined, true);
+    else if (stage === "try") {
+      this.note(
+        prompt + "\n点一个空点试走，确认后才落子。",
+        "试走 · 不计入棋局",
+      );
+      this.trying = true;
+    } else {
+      const hint =
+        plan.point == null
+          ? "先看还没占的角，再找能接应同伴的空点。"
+          : analyzeMove(g, plan.point).connected > 1
+            ? "看看哪两块黑棋之间只隔一个空点。占住它，就能让两块棋共用气。"
+            : g.neighbors(plan.point).some((i) => g.board[i] === 2)
+              ? "先找白棋旁边的空点。试着占住其中一个，看看白棋还能往哪里走。"
+              : "把棋盘分成四块，先看" +
+                (plan.point % g.n < g.n / 2 ? "左" : "右") +
+                (Math.floor(plan.point / g.n) < g.n / 2 ? "上" : "下") +
+                "这一带，找个既有空间、又能接应同伴的点。";
+      this.note(
+        risk
+          ? countLiberties(g, risk.anchor) +
+              (own
+                ? "看看往外长能增加几口气，也可以找找能反提的白子。"
+                : "如果占住最后一口气，会提掉几颗白子？")
+          : hint,
+        "提示",
+      );
+      if (risk) this.pin(risk.anchor);
+    }
+    this.panel.dataset.question = stage;
+    if (stage === "try") this.action("取消试走", () => this.question());
+    else this.action("我来试试", () => this.question("try"));
+    if (stage === "hint") this.action("看推荐点", () => this.analyze(g));
+    else this.action("给点提示", () => this.question("hint"));
+    this.action("看演示", () => {
+      this.last();
+      if (this.cues.view?.suggestion) this.read(false);
+      else this.analyze(g, false, false, undefined, true);
+    });
+  }
+  private tryPoint(point: number) {
+    const game = this.game;
+    const copy = restorePosition(game);
+    const error = copy.play(point);
+    if (error) {
+      this.question("try");
+      this.cues.show({
+        game,
+        text:
+          (game.board[point] ? countLiberties(game, point) : error) +
+          " 换个空点试试。",
+      });
+      return;
+    }
+    const risk = this.freshRisk();
+    let feedback = explain(game, point);
+    if (
+      risk?.color === game.turn &&
+      copy.group(risk.anchor).liberties.size === 1
+    ) {
+      const liberty = [...copy.group(risk.anchor).liberties][0];
+      if (analyzeMove(copy, liberty).captured.includes(risk.anchor))
+        feedback += `但白棋在 ${coord(liberty, game.n)} 仍能提掉 ${coord(risk.anchor, game.n)} 这一块。`;
+    }
+    this.demo(game, [point], "", "试走 · 未落子", 1);
+    this.cues.show({
+      game: copy,
+      text: `如果下在 ${coord(point, game.n)}，${feedback}`,
+    });
+    el("coach-actions").replaceChildren();
+    this.action("就下这里", () => {
+      this.restore();
+      this.ctx.play(point);
+    });
+    this.action("换个点", () => {
+      this.restore();
+      this.question("try");
+    });
+    this.action("回到原局", () => this.defaultNote());
   }
   private last() {
     const g = this.game;
@@ -487,7 +650,7 @@ export class CoachPanel {
     const { cursor, moves, playing } = record;
     const g = this.game;
     const text = cursor
-      ? recordCommentary(g)
+      ? record.intro + recordCommentary(g)
       : "这局共 " +
         moves.length +
         " 手。点右箭头逐手看讲解，点「实战后续」看开局。";
@@ -534,6 +697,7 @@ export class CoachPanel {
     compare = false,
     showEstimate = false,
     recordText?: string,
+    demonstrate = false,
   ) {
     if (g.ended) return this.report();
     if (this.busy) return this.note("等小弈落子后，再看下一手。");
@@ -605,6 +769,7 @@ export class CoachPanel {
         else this.note(text, name, suggestion);
         if (recordText) this.recordActions();
         if (next) this.playRecord(next);
+        if (demonstrate && suggestion) this.read(false);
         if (move !== null) {
           if (!compare && !recordText) this.pin(move);
           this.action(recordText ? "试下建议" : "试下这手", () =>

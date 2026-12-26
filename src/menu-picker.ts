@@ -3,6 +3,7 @@ import "./menu-picker.css";
 export function setupMenuPickers() {
   for (const [id, title] of Object.entries({
     games: "选择棋谱",
+    "playback-mode": "播放方式",
     "course-jump": "选择本课进度",
     "course-delay": "自动继续",
   })) {
@@ -85,6 +86,18 @@ export function setupMenuPickers() {
           }
         };
         row.append(radio, option.label);
+        if (id === "playback-mode") {
+          const detail = document.createElement("small");
+          detail.textContent = (
+            {
+              lesson: "讲完应对，再落下一手",
+              highlights: "跳到提子、救棋和打吃等片段",
+              quiz: "关键落子前停下，点棋盘猜实战",
+              replay: "只播放棋谱，不讲解",
+            } as Record<string, string>
+          )[option.value];
+          row.append(detail);
+        }
         list.append(row);
       }
       dialog.showModal();

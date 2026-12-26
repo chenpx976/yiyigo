@@ -1,3 +1,4 @@
+import {recordStops} from "./record-stops";
 import { setupPreferences, type Opponent } from "./preferences";
 import { setupMenuPickers } from "./menu-picker";
 import { setupEngineDownload, reportEngineError } from "./engine-download";
@@ -84,7 +85,14 @@ const {profiles,prepare}=setupPreferences({
   },
   download:setupEngineDownload(createWorker, releaseWorker),
 });
+const mode=get<HTMLSelectElement>("playback-mode");
+let speed=1;
+let recordIntro="";
+const stops=new WeakMap<Kifu,Map<number,string>>();
 const coach=new CoachPanel({
+  play:point=>{if(!review&&!worker&&game.turn===1)move(point)},
+  refreshPlayer,
+  speed:()=>review?speed:1,
   show:(g,i)=>{
     board.render(g,i,true,!review);
     if(i>=0&&g===game)inspect(i);
@@ -93,7 +101,7 @@ const coach=new CoachPanel({
   pause:()=>{flushSeek();stop()},
   practice:(id,step)=>enterCourse(()=>teacher.open(id,step)),
   profile:()=>review ? profiles.review : profiles.play,
-  record:()=>review && !lessonReturn && kifu ? {moves:kifu.moves, cursor, playing:!!auto} : undefined,
+  record:()=>review && !lessonReturn && kifu ? {moves:kifu.moves, cursor, intro:recordIntro, playing:!!auto} : undefined,
   worker:takeWorker, release:releaseWorker,
   komi:()=>{
     const km=Number(kifu?.root.KM?.[0]);
@@ -122,6 +130,7 @@ get("learn-eyes").onclick=()=>{
   enterCourse(()=>teacher.open(8,0));
 };
 get("guess-move").onclick=()=>{
+  get<HTMLDialogElement>("record-dialog").close();
   flushSeek();
   if(kifu&&cursor<kifu.moves.length)enterCourse(()=>teacher.guess(kifu!,cursor));
 };
@@ -139,13 +148,14 @@ function cancelBot() {
 }
 function stop() {
   coach.pauseLesson();
+  coach.cancelGuess();
   if (pendingSeek) cancelAnimationFrame(pendingSeek.frame);
   pendingSeek = null;
   if (auto) {
     clearInterval(auto);
-    get("auto").textContent = "自动回放";
   }
   auto = null;
+  refreshPlayer();
 }
 function persist(position:Go=game) {
   try {
@@ -243,7 +253,7 @@ function update(animate = false,engine?:string,reply?:Recommendation) {
   const canReplay = review && !!kifu?.moves.length;
   get<HTMLButtonElement>("prev").disabled = !canReplay || cursor <= 0;
   get<HTMLButtonElement>("guess-move").disabled = get<HTMLButtonElement>("next").disabled = !canReplay || cursor >= (kifu?.moves.length ?? 0);
-  get<HTMLButtonElement>("auto-lesson").disabled = !canReplay;
+  refreshPlayer();
   get<HTMLButtonElement>("auto").disabled = !canReplay;
   timeline.disabled = !canReplay;
   if (review && kifu) {
@@ -563,38 +573,69 @@ timeline.oninput = () => {
   pendingSeek = { frame: requestAnimationFrame(flushSeek), target: Number(timeline.value), record: kifu };
 };
 timeline.onchange = flushSeek;
-function narrateMove(target: number) {
-  if (!review || !kifu || lessonReturn) return;
-  const record = kifu;
-  seek(target, true);
-  coach.playRecord(() => {
-    if (record === kifu && cursor === target && cursor < record.moves.length)
-      narrateMove(cursor + 1);
+function refreshPlayer(){
+  const button=get("auto");
+  const active=!!auto || coach.autoLesson || coach.guessing;
+  button.setAttribute("aria-pressed",String(active));
+  button.textContent=auto?"暂停回放":coach.guessing?"退出猜棋":coach.autoLesson?"暂停讲解":
+    mode.value==="replay"?"自动回放":mode.value==="quiz"?"开始猜棋":"开始讲解";
+  get("review-panel").toggleAttribute("data-listening",coach.autoLesson||coach.guessing);
+}
+function narrateMove(target:number,intro=""){
+  if(!review||!kifu||lessonReturn)return;
+  const record=kifu;
+  recordIntro=intro;
+  seek(target,true);
+  coach.playRecord(()=>{
+    if(record===kifu && cursor===target && cursor<record.moves.length) playLesson(cursor+1);
+  });
+  recordIntro="";
+}
+function playLesson(from:number){
+  if(!kifu)return;
+  if(mode.value==="lesson")return narrateMove(from);
+  const record=kifu;
+  if(!stops.has(record))stops.set(record,recordStops(record));
+  const points=stops.get(record)!;
+  const target=[...points.keys()].find(n=>n>=from)??record.moves.length;
+  const skip=Math.max(0,target-cursor-1);
+  const intro=skip?`跳过 ${skip} 手。`:"";
+  const actual=record.moves[target-1];
+  if(mode.value!=="quiz"||actual.i===null)
+    return narrateMove(target,intro+points.get(target)+"。");
+  seek(target-1);
+  coach.askMove(intro+`第 ${target} 手，轮到${actual.color===1?"黑":"白"}棋。你觉得棋手会下在哪里？点一个空点猜猜看。`,point=>{
+    if(record!==kifu||cursor!==target-1)return;
+    const result=point===null?"来看看实战。":point===actual.i?"猜中了，和实战一样。":`你选了 ${coord(point,game.n)}，看看实战有什么不同。`;
+    narrateMove(target,result);
   });
 }
-get("auto-lesson").onclick = () => {
-  if (coach.autoLesson) return coach.pauseLesson();
+function startReplay(){
+  auto=setInterval(()=>{
+    seek(cursor+1,true);
+    if(kifu && cursor>=kifu.moves.length) stop();
+  },900/speed);
+  refreshPlayer();
+}
+mode.onchange=()=>{stop();if(mode.value==="replay")coach.close()};
+get("speed").onclick=()=>{
+  speed=speed===1?1.25:speed===1.25?1.5:speed===1.5?0.75:1;
+  get("speed").textContent=speed+"×";
+  get("speed").setAttribute("aria-label", "播放速度 "+speed+" 倍，点按切换");
+  if(auto){clearInterval(auto);startReplay()}
+};
+get("auto").onclick=()=>{
+  const running=auto||coach.autoLesson||coach.guessing;
   flushSeek();
   stop();
-  if (!review || !kifu?.moves.length) return;
-  narrateMove(cursor || 1);
+  if(running||!review||!kifu?.moves.length||lessonReturn)return;
+  if(mode.value==="replay"){
+    coach.close();
+    if(cursor>=kifu.moves.length)seek(0);
+    startReplay();
+  }else playLesson(mode.value==="quiz"?(cursor===kifu.moves.length?1:cursor+1):cursor||1);
 };
-get("auto").onclick = () => {
-  coach.pauseLesson();
-  flushSeek();
-  if (auto) {
-    stop();
-    update();
-    return;
-  }
-  if (!review || !kifu) return;
-  if (cursor >= kifu.moves.length) seek(0);
-  get("auto").textContent = "暂停回放";
-  auto = setInterval(() => {
-    seek(cursor + 1, true);
-    if (kifu && cursor >= kifu.moves.length) stop();
-  }, 900);
-};
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&review)stop()});
 document.addEventListener('keydown', event => {
   if (coach.trial || teacher.active || !review || lessonReturn || !kifu || event.defaultPrevented || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector('dialog[open]')) return;
@@ -687,9 +728,12 @@ if (import.meta.hot)
 
 setupInterface(id=>{
   if (review) {flushSeek();stop();}
+  else coach.pauseLesson();
   if (teacher.active) teacher.pauseForMarks();
   prepare(id);
 });
 setupMenuPickers();
 get("menu-course-jump-button").addEventListener("click",()=>teacher.pauseForMarks(),true);
 get("menu-games-button").addEventListener("click",stop);
+get("menu-playback-mode-button").addEventListener("click",stop);
+refreshPlayer();

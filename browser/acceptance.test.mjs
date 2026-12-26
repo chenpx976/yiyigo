@@ -70,6 +70,8 @@ test("replay keyboard shortcuts step and toggle without stealing control keys", 
   const page = await session(t);
   await ready(page);
   await review(page);
+  await choose(page, "playback-mode", "replay");
+  await page.focus("#review-tab");
   const count = page.locator('#review-count');
   await page.keyboard.press('ArrowRight');
   assert.match(await count.textContent(), /^第 1 \//);
