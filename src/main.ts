@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm-action";
 import { engineStatus } from "./engine-status";
 import {recordStops} from "./record-stops";
 import { setupPreferences, type Opponent } from "./preferences";
@@ -20,6 +21,7 @@ import { coord, groups, localSituation } from "./position";
 import { RecordLoader, restoreSavedGame, serializeSGF } from "./record-io";
 import { setupMovePreview } from "./move-preview";
 import { setupLayout, showRecentMoves } from "./layout";
+import "./assists.css";
 setupLayout();
 const get = <T extends HTMLElement = HTMLElement>(id: string) => {
   const e = document.getElementById(id);
@@ -129,6 +131,10 @@ const preview = setupMovePreview({
   }
 });
 get("focus-toggle").addEventListener("click",preview.cancel);
+get("live-features").addEventListener("change",event=>{
+  const input=event.target as HTMLInputElement;
+  if(input.checked && input.dataset.feature!=="points" && get("coach").hidden && !document.body.classList.contains("focus-mode"))coach.open();
+});
 function enterCourse(start:()=>void){
   preview.cancel();
   coach.close();
@@ -170,8 +176,15 @@ for(const option of dangerOptions)option.onchange=()=>{
   showDanger(option.checked);
   try { localStorage.setItem("yiyigo-danger",option.checked?"on":"off"); } catch {get("pref-warning").hidden=false}
 };
-get<HTMLInputElement>("eye-hints").onchange = event => board.setEyes((event.target as HTMLInputElement).checked);
-get<HTMLInputElement>("tactical-hints").onchange = event => board.setHints((event.target as HTMLInputElement).checked);
+for(const [id,apply] of [["eye-hints",(v:boolean)=>board.setEyes(v)],["tactical-hints",(v:boolean)=>board.setHints(v)]] as const){
+  const input=get<HTMLInputElement>(id);
+  try {const value=localStorage.getItem("yiyigo-"+id);if(value!==null)input.checked=value==="on"}catch{}
+  apply(input.checked);
+  input.onchange=()=>{
+    apply(input.checked);
+    try{localStorage.setItem("yiyigo-"+id,input.checked?"on":"off")}catch{get("pref-warning").hidden=false}
+  };
+}
 get<HTMLInputElement>("fps-toggle").onchange = event => board.setMonitor((event.target as HTMLInputElement).checked);
 function cancelBot() {
   clearTimeout(botTimer);
@@ -218,6 +231,7 @@ function inspect(i: number) {
   local(i);
   if (game.board[i]) {
     const chain = game.group(i);
+    get("position-label").textContent = coord(i,game.n)+" · "+chain.liberties.size+" 气";
     get("group-title").textContent =
       `${game.board[i] === 1 ? "黑" : "白"}棋 · ${chain.stones.size} 子 · ${chain.liberties.size} 口气`;
     get("group-text").textContent =
@@ -332,8 +346,7 @@ function activate(i: number) {
   if (worker || (opponent === "bot" && game.turn === 2)) return;
   if (preview.enabled && !game.ended) {
     coach.pauseLesson();
-    preview.select(i);
-    return;
+    if (preview.select(i)) return;
   }
   move(i);
 }
@@ -358,18 +371,18 @@ function move(i: number | null,engine?:string,reply?:Recommendation,analysis?:Ad
     );
     return;
   }
-  const endangered = groups(game).filter(
-    (g) => g.color === game.turn && g.liberties.size === 1,
-  );
-  msg(
-    captured
-      ? `提走 ${captured} 子，空点重新成为气。`
-      : endangered.length
-        ? `打吃：对方有 ${endangered.length} 块棋仅剩一气，呼吸变紧。`
-        : i === null
-          ? "已停一手。双方连续停着后结束。"
-          : "棋子已落下；细丝表示潜在联系，盘面明暗表示影响。",
-  );
+  const danger = i===null ? undefined : groups(game).find(group =>
+    group.liberties.size===1 && (group.stones.has(i)||game.neighbors(i).some(p=>group.stones.has(p))));
+  if(danger && get<HTMLInputElement>("danger-setting").checked){
+    const liberty=coord([...danger.liberties][0],game.n);
+    msg(`${danger.color===1?"黑":"白"}棋被打吃，金圈标出最后一口气 ${liberty}。`);
+  } else if (captured) msg(`提掉 ${captured} 子，空点重新成为气。`);
+  else if (i===null) msg("已停一手。双方连续停着后结束。");
+  else {
+    const chain=game.group(i);
+    const stones=chain.stones.size;
+    msg(`${color===1?"黑":"白"} ${coord(i,game.n)} · ${stones===1?"这颗棋有":stones+" 颗棋共用"} ${chain.liberties.size} 口气`);
+  }
   if(engine?.includes("降级"))msg(engine+"。"+statusText);
   scheduleBot();
 }
@@ -482,9 +495,9 @@ document.querySelectorAll<HTMLButtonElement>('[data-eye-lesson]').forEach(button
     get("eye-demo").focus();
   };
 });
-function newGame(n:number, mode:Opponent) {
+async function newGame(n:number, mode:Opponent) {
   const current = review ? savedGame : game;
-  if ((current.history.length || current.board.some(Boolean)) && !confirm("开始新局会清空当前自由对局，是否继续？")) return false;
+  if ((current.history.length || current.board.some(Boolean)) && !(await confirmAction("开始新局？","当前对局将被清空。想留住这盘棋，可先在设置中导出棋谱。","开始新局"))) return false;
   cancelBot();
   recordLoader.cancel();
   stop();

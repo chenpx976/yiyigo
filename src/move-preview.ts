@@ -1,3 +1,4 @@
+import { immediateRisk, moveTerm } from "./move-guidance";
 import { analyzeMove, type Go } from "./engine";
 import { coord, restorePosition } from "./position";
 import { explainResult, side } from "./coach";
@@ -19,6 +20,20 @@ export function setupMovePreview(ctx: {
   const board = el("board");
   const radios =
     document.querySelectorAll<HTMLInputElement>('[name="placement"]');
+  const guard = el("guard-move") as HTMLInputElement;
+  try {
+    guard.checked = localStorage.getItem("yiyigo-guard") === "on";
+  } catch {}
+  guard.onchange = () => {
+    cancel();
+    try {
+      localStorage.setItem("yiyigo-guard", guard.checked ? "on" : "off");
+    } catch {
+      el("pref-warning").hidden = false;
+    }
+  };
+  const quick = el("try-first") as HTMLInputElement;
+  quick.onchange = () => change(quick.checked);
   let enabled = false;
   try {
     enabled = localStorage.getItem("yiyigo-placement") === "preview";
@@ -30,6 +45,10 @@ export function setupMovePreview(ctx: {
     | undefined;
   function reset() {
     if (!pending) return;
+    board
+      .querySelector("[data-capture-reply]")
+      ?.removeAttribute("data-capture-reply");
+    delete panel.dataset.warning;
     pending.hit.removeAttribute("data-ghost");
     board.removeAttribute("data-comparing");
     panel.hidden = true;
@@ -43,6 +62,7 @@ export function setupMovePreview(ctx: {
   function setMode(value: boolean) {
     cancel();
     enabled = value;
+    quick.checked = value;
 
     mode.setAttribute("aria-pressed", String(value));
     mode.title = value ? "点按改为直接落子" : "点按改为预览后落子";
@@ -62,12 +82,13 @@ export function setupMovePreview(ctx: {
   for (const radio of radios)
     radio.onchange = () => change(radio.value === "preview");
   el("cancel-move").onclick = cancel;
-  el("confirm-move").onclick = () => {
+  function commit() {
     if (!pending || pending.game !== ctx.game()) return cancel();
     const { point } = pending;
     cancel();
     ctx.confirm(point);
-  };
+  }
+  el("confirm-move").onclick = commit;
   const compare = el("compare-move");
   function describe(after: boolean) {
     compare.textContent = after ? "落子前" : "查看变化";
@@ -91,16 +112,40 @@ export function setupMovePreview(ctx: {
       cancel();
   });
   function select(point: number) {
+    if (
+      pending &&
+      pending.point === point &&
+      panel.hasAttribute("data-warning")
+    ) {
+      commit();
+      return true;
+    }
     const game = ctx.game();
     const analysis = analyzeMove(game, point);
     if (analysis.error) {
       cancel();
       ctx.warn(analysis.error);
-      return;
+      return true;
     }
     reset();
     const after = restorePosition(game);
     after.play(point);
+    const risk = guard.checked
+      ? immediateRisk(game, point, after, analysis)
+      : undefined;
+    const block = guard.checked && !!risk;
+    if (!enabled && !block) return false;
+    el("confirm-move").hidden = block;
+    compare.hidden = block;
+    el("preview-warning").hidden = !block;
+    if (block && risk) {
+      panel.dataset.warning = "";
+      board
+        .querySelectorAll(".intersection")
+        [risk.reply].setAttribute("data-capture-reply", "");
+      el("preview-warning").textContent =
+        risk.message + " 仍想下，请再点一次 " + coord(point, game.n) + "。";
+    }
     const hit = board.querySelectorAll<HTMLElement>(".intersection")[point];
     pending = { game, point, after, hit };
     ctx.render(game, point);
@@ -112,32 +157,10 @@ export function setupMovePreview(ctx: {
       (score === undefined ? "" : score + " 分 · ") +
       analysis.liberties +
       " 口气";
-    let reason = explainResult(game, point, analysis, after);
-    // A quiet move elsewhere can leave a previously threatened chain exposed.
-    const last = game.history.at(-1)?.move;
-    if (last != null)
-      for (const adjacent of game.neighbors(last)) {
-        if (game.board[adjacent] !== game.turn) continue;
-        const group = after.group(adjacent);
-        if (
-          group.stones.has(point) ||
-          group.liberties.size !== 1 ||
-          game.group(adjacent).liberties.size !== 1
-        )
-          continue;
-        const liberty = [...group.liberties][0];
-        if (analyzeMove(after, liberty).captured.includes(adjacent)) {
-          reason =
-            "注意，" +
-            coord(adjacent, game.n) +
-            " 仍只剩一口气，对方下 " +
-            coord(liberty, game.n) +
-            " 就能提掉这块棋。" +
-            reason;
-          break;
-        }
-      }
-    el("preview-reason").textContent = reason;
+    const term = moveTerm(game, point, analysis);
+    const reason = explainResult(game, point, analysis, after);
+    el("preview-reason").textContent =
+      (term ? "「" + term + "」" : "") + reason;
     el("preview-group").textContent = analysis.ownSize + " 子";
     el("preview-taken").textContent = analysis.captured.length + " 子";
     el("preview-atari").textContent = analysis.atari.length + " 子";
@@ -149,13 +172,14 @@ export function setupMovePreview(ctx: {
       : el("coach");
     if (panel.parentElement !== host) host.append(panel);
     panel.hidden = false;
+    return true;
   }
   return {
     select,
     cancel,
     reset,
     get enabled() {
-      return enabled;
+      return enabled || guard.checked;
     },
   };
 }

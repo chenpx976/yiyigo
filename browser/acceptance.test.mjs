@@ -227,7 +227,6 @@ test("failed storage writes remain visible while play, undo and SGF export still
       return original.call(this, key, value);
     };
   } });
-  page.on("dialog", dialog => dialog.accept());
   await ready(page);
   await page.locator("#board .intersection").nth(40).click();
   await ready(page, 1);
@@ -241,6 +240,7 @@ test("failed storage writes remain visible while play, undo and SGF export still
   assert.match(await page.locator("#status").textContent(), /浏览器存储不可用/);
   await page.click("[data-dialog=new-dialog]");
   await page.locator("#new").click();
+  await page.click("#accept-action");
   await ready(page);
   assert.match(await page.locator("#status").textContent(), /浏览器存储不可用/);
   assert.ok(await page.evaluate(() => window.__storageFailures >= 4));
@@ -470,7 +470,6 @@ test("real Worker module load failure falls back to playable and persisted human
 
 test("real Worker moves once, and delayed computed replies cannot mutate a new game or review", { timeout: 90_000 }, async t => {
   const page = await session(t, { init: workerTiming });
-  page.on("dialog", dialog => dialog.accept());
   await ready(page);
   await startBot(page);
   const worker = page.waitForEvent("worker");
@@ -494,11 +493,13 @@ test("real Worker moves once, and delayed computed replies cannot mutate a new g
 
   await page.click("[data-dialog=new-dialog]");
   await page.locator("#new").click();
+  await page.click("#accept-action");
   await ready(page);
   await page.locator("#board .intersection").nth(40).click();
   await computedReply(page);
   await page.click("[data-dialog=new-dialog]");
   await page.locator("#new").click();
+  await page.click("#accept-action");
   await ready(page);
   const fresh = await exportRecord(page);
   await releaseReply(page);

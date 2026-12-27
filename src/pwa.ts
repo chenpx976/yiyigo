@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm-action";
 interface InstallPrompt extends Event {
   prompt():Promise<void>;
   userChoice:Promise<{outcome:'accepted'|'dismissed'}>;
@@ -58,9 +59,9 @@ export function setupPwa(saveBeforeUpdate:()=>boolean){
     const request=prompt;prompt=null;install.hidden=true;
     try{await request.prompt();await request.userChoice;}catch{status.textContent='安装未完成，可稍后从浏览器菜单添加到桌面。';}
   };
-  update.onclick=()=>{
+  update.onclick=async()=>{
     if(!registration?.waiting)return;
-    if(!confirm('更新会保存自由对局并重新打开应用；教学和名局回放会回到初始页面。现在更新？'))return;
+    if(!(await confirmAction("更新弈意？","将保存自由对局并重新打开应用。教学和名局回放会回到初始页面。","保存并更新")))return;
     if(!saveBeforeUpdate()){
       status.textContent='自由对局保存失败，已取消更新。请先返回自由对弈导出棋谱，再重试。';return;
     }

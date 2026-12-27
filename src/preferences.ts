@@ -95,7 +95,7 @@ function readProfile(root: HTMLElement, prefix: string): Profile {
 
 export function setupPreferences(ctx: {
   current: () => { n: number; opponent: Opponent; scope: Scope };
-  start: (size: number, opponent: Opponent) => boolean;
+  start: (size: number, opponent: Opponent) => Promise<boolean>;
   changed: (scope: Scope) => void;
   rangeChanged: () => void;
   refreshFeatures: (key: keyof Features) => void;
@@ -143,6 +143,16 @@ export function setupPreferences(ctx: {
         input,
         id === "board-features" ? compact[key] : switches[key],
       );
+      if (id === "live-features") {
+        const help = document.createElement("small");
+        help.textContent = {
+          hints: "小弈讲解对方的意图，并给出应对思路。",
+          points: "深绿色是首选，数字是推荐分，满分 100。",
+          territory: "点「地盘对比」看双方可能围住的区域。",
+          win: "黑白条表示胜率。胜率和地盘需要 KataGo。",
+        }[key];
+        label.append(help);
+      }
       box.append(label);
     }
   }
@@ -201,11 +211,11 @@ export function setupPreferences(ctx: {
           (profile.level === "local" ? "" : " · " + depths[profile.depth]));
   }
   form.onchange = summarize;
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
     const opponent = checked(form, "opponent") as Opponent;
     const profile = readProfile(draft, "new");
-    if (!ctx.start(Number(checked(form, "size")), opponent)) return;
+    if (!(await ctx.start(Number(checked(form, "size")), opponent))) return;
     if (opponent === "bot") {
       save("play", profile);
       ctx.changed("play");
@@ -244,9 +254,25 @@ export function setupPreferences(ctx: {
     ctx.changed(scope);
   };
 
+  const mirrors = document.querySelectorAll<HTMLInputElement>(
+    "#assist-dialog [data-mirror]",
+  );
+  for (const input of mirrors)
+    input.onchange = () => {
+      const original = el(input.dataset.mirror!) as HTMLInputElement;
+      original.checked = input.checked;
+      original.dispatchEvent(new Event("change", { bubbles: true }));
+    };
   function prepare(dialog: string) {
     const current = ctx.current();
-    if (dialog === "new-dialog") {
+    if (dialog === "assist-dialog") {
+      el("play-assists").hidden = current.scope !== "play";
+      el("assist-scope").textContent =
+        current.scope === "play" ? "对局辅助" : "棋谱辅助";
+      featureOptions("live-features", current.scope);
+      for (const input of mirrors)
+        input.checked = (el(input.dataset.mirror!) as HTMLInputElement).checked;
+    } else if (dialog === "new-dialog") {
       form.querySelector<HTMLInputElement>(
         `[name=size][value="${current.n}"]`,
       )!.checked = true;

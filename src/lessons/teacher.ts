@@ -1,3 +1,4 @@
+import { confirmAction } from "../confirm-action";
 import { successFrames } from "./success";
 import { mistakeFrames, type ReviewFrame } from "./mistakes";
 import { guides, demoPosition } from "./guides";
@@ -1150,8 +1151,8 @@ export class Teacher {
       "%";
     if (stage.kind === "match") {
       this.matchPanel();
-      foot("重新开局", () => {
-        if (g.history.length && !confirm("重新开始这盘教学对局？")) return;
+      foot("重新开局", async () => {
+        if (g.history.length && !(await confirmAction("重新开始教学对局？","本盘落子将清空，其他课程进度会保留。","重新开局"))) return;
         delete this.progress.matches[l.id];
         this.open();
       });

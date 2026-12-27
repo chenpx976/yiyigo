@@ -363,15 +363,20 @@ body #coach #coach-note button[data-kind][aria-pressed=true] {color:#102a24;back
 #engine-error {white-space:pre-wrap;overflow-wrap:anywhere;color:#ffc2a6;font-size:13px;max-height:9em;overflow:auto}
 #engine-files div:not(:empty) {margin-top:7px}
 
-/* The score replaces the coordinate on small boards. The matching text keeps both. */
-.coach-mark[data-rank] {border-radius:32%;background:#064b3d}
-.coach-mark[data-rank]::after {content:attr(data-score);color:white;font-size:clamp(8px,38cqi,19px)}
-:is(#coach-note button,.coach-mark)[data-rank="1"] {--cue:#9fd6ff}
-:is(#coach-note button,.coach-mark)[data-rank="2"] {--cue:#e5baff}
-.coach-mark[data-kind=target][data-rank="1"] {background:#204f79}
-.coach-mark[data-kind=target][data-rank="2"] {background:#583679}
-@container (min-width:30px) {
-  .coach-mark[data-rank]::after {content:attr(data-score) "\A" attr(data-key);white-space:pre; text-align:center; font-size:clamp(10px,32cqi,17px)}
+/* Keep candidate markers inside the stone footprint. The hit target stays full size. */
+#board .candidate {
+  pointer-events:none;z-index:2;inset:14%;border-radius:50%;
+  background:#f5dfb7ee;color:#354b3f;box-shadow:0 0 0 1px #59401b40;
+}
+#board .candidate[data-rank="0"] {background:#256352ed;color:#fff8df}
+#board .candidate::before {display:none}
+#board .candidate::after {
+  content:attr(data-score);text-shadow:none;font-size:clamp(8px,44cqi,16px);
+  font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.045em;
+}
+#board[data-stone-count] .candidate[data-score="100"]::after {font-size:clamp(7px,41cqi,15px)}
+@media(max-width:540px) {
+  #board[data-size="19"] .candidate {inset:5%}
 }
 @container (max-width:18px) {
   .coach-mark::after, .coach-mark[data-rank]::after {font-size:clamp(6px,44cqi,8px)}
@@ -468,8 +473,6 @@ body #coach #coach-note button[data-kind][aria-pressed=true] {color:#102a24;back
 .learning .candidate,
 #board .intersection:has(.focused) .candidate,
 #board:is(:not([inert]),[data-live-narration]) .intersection:has(.candidate) :is(.coach-mark:not(.candidate,.focused),.territory-dot) {display:none}
-#board .candidate {pointer-events:none; z-index:2}
-#board .candidate[data-rank="0"] {background:#075646;--cue:#96ffe3}
 #review-panel[data-listening] .review-top .field,
 #review-panel[data-listening] .review-top [data-dialog] {display:none}
 #review-panel[data-listening] .review-top {justify-content:space-between}

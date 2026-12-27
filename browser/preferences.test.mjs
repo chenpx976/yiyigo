@@ -85,8 +85,8 @@ test(
     assert.ok(await p.isChecked("[name=opponent][value=human]"));
     await pick("opponent", "bot");
     assert.ok(await p.isChecked("[name=new-level][value=local]"));
-    p.once("dialog", (d) => d.accept());
     await tap("#new");
+    await tap("#accept-action");
     await p.waitForURL((url) => !url.hash.endsWith("/new"));
     await p.locator(".intersection").nth(40).tap();
     await p.waitForSelector('#coach-engine:text("本地规则")');

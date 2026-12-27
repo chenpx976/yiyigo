@@ -88,6 +88,7 @@ export class CoachPanel {
   private points?: Recommendation;
   private pointPosition?: object;
   private pointProfile?: Profile;
+  private boardAdvice?: Advice;
   private pointsOnly = false;
   private pointsTimer?: ReturnType<typeof setTimeout>;
 
@@ -645,6 +646,7 @@ export class CoachPanel {
     ) {
       this.pointPosition = position;
       this.pointProfile = this.ctx.profile();
+      this.boardAdvice = undefined;
       this.points = replyForMove?.response;
     }
     this.engine = replyForMove?.engine ?? "本机讲解";
@@ -763,7 +765,7 @@ export class CoachPanel {
     const mine = this.bot && index > 0 && g.history[index].color === 2;
     const response = this.currentReply()?.response;
     const { text, plan, context } = turnLesson(g, this.bot, response?.moves[0]);
-    const analysis = this.currentReply()?.analysis;
+    const analysis = this.currentReply()?.analysis ?? this.boardAdvice;
     const hints = this.ctx.features().hints;
     const lesson =
       (this.ctx.shortLesson() ? pairCommentary(g) : context) +
@@ -938,7 +940,18 @@ export class CoachPanel {
             recommendation(data.move) ?? { moves: [], ratings: [] };
           this.updatePoints();
         }
-        if (pointsOnly) return;
+        if (pointsOnly) {
+          this.boardAdvice = data;
+          if (
+            !this.panel.hidden &&
+            !this.trial &&
+            !this.ctx.record() &&
+            !this.bot &&
+            this.selected < 0
+          )
+            this.offerAnalysis(data);
+          return;
+        }
         const render = () => {
           const { hints, win: showWin } = this.ctx.features();
           const { move, reply, engine, lead, win } = data;

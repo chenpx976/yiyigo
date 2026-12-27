@@ -5,7 +5,7 @@
 <header class="app-header">
  <a class="brand" href="#play" aria-label="弈意首页"><span class="seal">弈</span><span>弈意<small>YIYI GO</small></span></a>
  <nav aria-label="棋局模式"><button class="active" id="play-tab" aria-pressed="true">自由对弈</button><button id="review-tab" aria-pressed="false">名局回响</button><button id="learn-tab" aria-pressed="false">学围棋</button></nav>
- <div class="header-tools"><button id="sound" aria-pressed="false">声音 · 关</button><button data-dialog="settings-dialog">设置</button></div>
+ <div class="header-tools"><button id="assist-open" data-dialog="assist-dialog" aria-label="AI 辅助" aria-haspopup="dialog">AI 辅助</button><button id="sound" aria-pressed="false">声音 · 关</button><button data-dialog="settings-dialog">设置</button></div>
 </header>
 <main>
  <section class="arena" aria-label="棋盘与操作">
@@ -28,7 +28,7 @@
       <small id="course-warning" role="status"></small>
     </div>
   </section>
-  <div class="position-ribbon"><button id="move-mode" class="quiet" aria-pressed="false">落子预览</button><button class="quiet" data-pen-toggle>标记</button><button class="quiet" id="ask-coach" aria-controls="coach" aria-expanded="false">问小弈</button><button class="quiet" id="territory-open" hidden>地盘对比</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂<span class="insight-extra">这块棋</span> ↗</button></div>
+  <div class="position-ribbon"><button id="move-mode" class="quiet" aria-pressed="false">先试后下</button><button class="quiet" data-pen-toggle>标记</button><button class="quiet" id="ask-coach" aria-controls="coach" aria-expanded="false">问小弈</button><button class="quiet" id="territory-open" hidden>地盘对比</button><span id="position-label">触碰棋盘，感受局部</span><button class="quiet" data-dialog="insight-dialog">读懂<span class="insight-extra">这块棋</span> ↗</button></div>
   <section id="coach" aria-label="小弈围棋老师" hidden>
     <header><strong>小弈</strong><button class="engine-badge" popovertarget="engine-popover" aria-live="polite" hidden><span></span><span></span></button><small id="coach-engine">本机讲解</small><button id="coach-page" hidden aria-label="下一页讲解"></button><button id="coach-guide" hidden title="按讲解顺序定位棋子和落点">演示</button><button id="coach-ask" aria-controls="coach-tools coach-form" aria-expanded="false">更多</button><button id="coach-read" hidden>朗读</button><button id="coach-close" aria-label="收起小弈">收起</button></header>
     <div id="coach-assists">
@@ -51,7 +51,7 @@
     <div id="coach-caption" hidden></div><div id="coach-copy"><div id="coach-note" aria-live="polite"></div></div>
     <div id="coach-actions"></div>
     <div id="coach-tools">
-      <label class="danger-option"><input type="checkbox" id="danger-toggle" checked>危险高亮</label>
+      <label class="danger-option"><input type="checkbox" id="danger-toggle" checked>标出最后一口气</label>
       <button data-pen-toggle>标记</button><button id="coach-review">复盘</button>
     </div>
     <form id="coach-form"><input id="coach-query" aria-label="问小弈" placeholder="试问「E5 有几口气？」" maxlength="100"><button>提问</button></form>
@@ -61,6 +61,7 @@
    <div id="recent-moves" role="group" aria-label="最近落子"></div>
    <section id="move-preview" aria-label="落子预览" hidden>
     <div role="status"><strong id="preview-title"></strong><span id="preview-stats"></span></div>
+    <p id="preview-warning" role="alert" hidden></p>
     <div class="preview-facts"><span>己方棋块<b id="preview-group"></b></span><span>提掉对方<b id="preview-taken"></b></span><span>打吃对方<b id="preview-atari"></b></span></div>
     <p id="preview-reason"></p>
     <small id="preview-step"></small>
@@ -111,6 +112,24 @@
   <div id="new-profile"></div>
   <div class="pref-foot"><p id="new-summary"></p><button class="primary" id="new">开始新局</button></div>
  </form>
+</dialog>
+<dialog id="term-dialog" aria-labelledby="term-name"><div class="dialog-head"><h2 id="term-name"></h2><button data-close>知道了</button></div><p></p></dialog>
+<dialog id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+ <form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-detail"></p>
+ <div><button value="cancel" autofocus>取消</button><button id="accept-action" value="accept"></button></div></form>
+</dialog>
+<dialog id="assist-dialog" class="preferences" aria-labelledby="assist-title">
+ <div class="pref-head"><h2 id="assist-title">AI 辅助</h2><button data-close>完成</button></div>
+ <section id="play-assists">
+  <label>阻止恶手<input type="checkbox" id="guard-move"><small>可能被提或忘记救棋时提醒。再点同一处才落子。</small></label>
+  <label>先试后下<input type="checkbox" id="try-first"><small>点空点看结果，确认后落子，随时可换点。</small></label>
+ </section>
+ <h3 id="assist-scope">小弈讲解</h3>
+ <div id="live-features"></div>
+ <h3>棋盘提示</h3>
+ <label>标出最后一口气<input type="checkbox" data-mirror="danger-setting"><small>金圈标出快被提的棋和最后的空点。</small></label>
+ <label>找断点和双打吃<input type="checkbox" data-mirror="tactical-hints"><small>标出可能切断或同时威胁两块棋的位置。</small></label>
+ <label>看眼形<input type="checkbox" data-mirror="eye-hints"><small>点棋子看围住的空点和可能做眼的位置。</small></label>
 </dialog>
 <dialog id="settings-dialog" class="preferences" aria-labelledby="settings-title">
  <div class="pref-head"><h2 id="settings-title">设置</h2><button data-close aria-label="关闭设置">完成</button></div>

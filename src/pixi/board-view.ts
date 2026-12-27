@@ -103,6 +103,7 @@ export class BoardView {
     this.key=key;
     this.renderer.setView(game.n,[(game.n-1)/2,(game.n-1)/2],game.n+1);
     this.buildHits();this.paintHints();this.resize();this.draw();
+    this.host.dataset.size=String(game.n);
     this.host.dataset.stoneCount=String(game.board.filter(Boolean).length);
   }
   private rebuild(animate:boolean,mode:'sample'|'reset') {

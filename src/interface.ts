@@ -4,7 +4,7 @@ export function setupInterface(prepare: (id: string) => void): void {
     document.querySelector("nav .active")?.id.replace("-tab", "") ??
     (location.hash.slice(1).split("/")[0] || "play");
   let restoring = false;
-  const sheets = ["settings", "new"];
+  const sheets = ["settings", "new", "assist"];
   const route = () => {
     const [page, sheet] = location.hash.slice(1).split("/");
     const tab = ["play", "review", "learn"].includes(page) ? page : "play";
@@ -20,7 +20,7 @@ export function setupInterface(prepare: (id: string) => void): void {
         restoring = false;
       }
     }
-    if (sheets.includes(sheet) && (sheet !== "new" || tab === "play")) {
+    if (sheets.includes(sheet) && (sheet !== "new" || tab === "play") && (sheet !== "assist" || tab !== "learn")) {
       const dialog = document.getElementById(
         sheet + "-dialog",
       ) as HTMLDialogElement;

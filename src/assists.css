@@ -1,0 +1,216 @@
+#assist-open {
+  color: #a0ecd1;
+  background: #215445;
+  border-color: #6db69f6b;
+  white-space: nowrap;
+}
+.learning #assist-open {
+  display: none;
+}
+#assist-dialog {
+  width: min(96vw, 430px);
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+}
+#assist-dialog h3 {
+  font-size: 13px;
+  color: #f0d49f;
+  letter-spacing: 0.08em;
+  margin: 16px 0 2px;
+}
+#assist-dialog label {
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 15px;
+  font-size: 15px;
+  line-height: 1.45;
+  padding: 8px 0;
+  border-bottom: 1px solid #fff1;
+}
+#assist-dialog label small {
+  color: #b5ccbe;
+  grid-column: 1;
+  font-size: 13px;
+}
+#assist-dialog label input {
+  grid-area: 1/2/3/3;
+  align-self: center;
+  height: 21px;
+  width: 21px;
+  accent-color: #8adebc;
+  margin: 0 4px;
+}
+#confirm-action,
+#term-dialog {
+  width: min(90vw, 360px);
+  padding: 22px;
+  border: 1px solid #567468;
+  border-radius: 19px;
+  background: #17342d;
+  color: #f4ecdb;
+}
+#confirm-action::backdrop,
+#assist-dialog::backdrop {
+  background: #041412a6;
+}
+#confirm-action p,
+#term-dialog p {
+  color: #c3d3c9;
+  line-height: 1.7;
+  font-size: 15px;
+}
+#confirm-action form div {
+  display: flex;
+  gap: 10px;
+}
+#confirm-action button {
+  flex: 1;
+  white-space: nowrap;
+  padding-inline: 4px;
+}
+#accept-action {
+  background: #efcf90;
+  color: #20332d;
+}
+#move-preview[data-warning] {
+  border: 1px solid #e9ad7470;
+  padding: 12px;
+  background: #302d23;
+  border-radius: 14px;
+}
+#move-preview[data-warning]
+  :is(.preview-facts, #preview-reason, #preview-step, #preview-stats) {
+  display: none;
+}
+#preview-warning {
+  color: #ffdfac;
+  margin: 0;
+  overflow: auto;
+  font-size: 16px;
+  line-height: 1.6;
+}
+#move-preview[data-warning] .preview-controls {
+  margin-top: 0;
+}
+#move-preview[data-warning] #cancel-move {
+  background: #ffffff10;
+}
+#board [data-capture-reply]::after {
+  content: "";
+  position: absolute;
+  inset: 19%;
+  border-radius: 50%;
+  border: 2px solid #ae4227;
+  background: #f7aa7259;
+  pointer-events: none;
+}
+#board [data-capture-reply] .coach-mark {
+  display: none;
+}
+.arena:has(#move-preview[data-warning]) #board [data-ghost]::after {
+  box-shadow:
+    0 0 0 2px #ad4019,
+    0 0 0 4px #fff3ca;
+}
+@media (max-width: 640px), (max-height: 540px) {
+  #assist-dialog {
+    margin: auto auto 0;
+    border-radius: 20px 20px 0 0;
+    width: 100%;
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+  #assist-open {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  #move-preview[data-warning] {
+    padding: 7px 10px;
+    gap: 4px;
+  }
+  #preview-warning {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  #move-preview[data-warning] #cancel-move {
+    min-height: 34px;
+  }
+}
+@media (max-width: 425px) {
+  .app-header .header-tools #sound {
+    font-size: 0;
+    padding: 4px;
+    min-width: 32px;
+  }
+  #sound::before {
+    content: "静音";
+    font-size: 12px;
+  }
+  #sound[aria-pressed="true"]::before {
+    content: "有声";
+  }
+  .app-header .header-tools #assist-open {
+    font-size: 0;
+    padding: 4px;
+    min-width: 32px;
+  }
+  #assist-open::before {
+    content: "AI";
+    font-size: 13px;
+    font-weight: 650;
+  }
+}
+@media (max-width: 350px) {
+  body:not(.learning) .app-header nav button {
+    font-size: 11px;
+  }
+}
+@container preview (max-height:145px) {
+  #move-preview[data-warning] #preview-title {
+    display: none;
+  }
+  #preview-warning {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+}
+
+html body .arena #coach #coach-note button.move-term {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  min-height: 0;
+  font: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  white-space: nowrap;
+  background: none;
+  color: #f4d399;
+  text-decoration: underline dotted #dfc08699;
+  text-underline-offset: 3px;
+}
+#board .coach-mark[data-kind="target"]:not(.candidate, .focused),
+#board .coach-mark[data-kind="empty"]:not(.candidate, .focused) {
+  border-radius: 50%;
+  inset: 10%;
+  color: #254e42;
+  background: #f1daaee8;
+  --cue: #446a5c;
+}
+#board
+  .coach-mark:is([data-kind="target"], [data-kind="empty"]):not(
+    .candidate,
+    .focused
+  )::after {
+  text-shadow: none;
+}
+#board
+  .coach-mark:is([data-kind="target"], [data-kind="empty"]):not(
+    .candidate,
+    .focused
+  )::before {
+  border-width: 1px;
+  box-shadow: none;
+}

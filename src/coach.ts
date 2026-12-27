@@ -1,3 +1,4 @@
+import { moveTerm } from "./move-guidance";
 import { linkRoutes } from "./link-pattern";
 import { Go, analyzeMove, type MoveAnalysis } from "./engine";
 import {
@@ -329,10 +330,10 @@ export function pairCommentary(g: Go) {
     .map((index, order, pair) => {
       const previous = order ? g.history[pair[0]].move : null;
       const { move, color } = g.history[index];
-      const label = moveLabel(g, index);
-      if (move === null) return label + "棋停一手。";
+      if (move === null) return moveLabel(g, index) + "棋停一手。";
       const before = beforeMove(g, index);
       const a = analyzeMove(before, move);
+      const label = moveLabel(g, index, moveTerm(before, move, a));
       const zone = region(g, move);
       let effect = zone.endsWith("角")
         ? "抢占" + zone + "，借两条边围地"
@@ -394,7 +395,7 @@ export function recordCommentary(g: Go) {
       );
       if (!prior)
         return (
-          moveLabel(g, j) + "　占" + region(g, last) + point + "。" + effect
+          moveLabel(g, j, point) + "　占" + region(g, last) + "。" + effect
         );
     }
   }
@@ -407,11 +408,19 @@ export function recordCommentary(g: Go) {
 export function commentary(g: Go, index: number) {
   const h = g.history[index];
   if (!h) return "先选一个角或中腹落子。等对手回应，看看哪一边的空间变小了。";
-  return `${moveLabel(g, index)}　${explain(beforeMove(g, index), h.move)}`;
+  const before = beforeMove(g, index);
+  const term =
+    h.move === null
+      ? "停一手"
+      : moveTerm(before, h.move, analyzeMove(before, h.move));
+  return `${moveLabel(g, index, term)}　${explain(before, h.move)}`;
 }
-function moveLabel(g: Go, index: number) {
+function moveLabel(g: Go, index: number, term = "") {
   const h = g.history[index];
-  return `第 ${index + 1} 手 · ${side(h.color)}${h.move === null ? "" : coord(h.move, g.n)}`;
+  return (
+    `第 ${index + 1} 手 · ${side(h.color)}${h.move === null ? "" : coord(h.move, g.n)}` +
+    (term ? "「" + term + "」" : "")
+  );
 }
 
 export interface ResponsePlan {
@@ -584,9 +593,11 @@ export function turnLesson(g: Go, bot: boolean, preferred?: number | null) {
   let heading = "";
   if (pair) {
     let effect = "停一手";
+    let term = "";
     if (mine !== null) {
       const before = beforeMove(g, j - 1),
         a = analyzeMove(before, mine);
+      term = moveTerm(before, mine, a);
       effect = a.captured.length
         ? `提掉 ${a.captured.length} 子`
         : a.rescued.length
@@ -597,7 +608,7 @@ export function turnLesson(g: Go, bot: boolean, preferred?: number | null) {
               ? `连起 ${a.connected} 块棋`
               : region(g, mine);
     }
-    heading = `${moveLabel(g, j - 1)}　${effect}\n`;
+    heading = `${moveLabel(g, j - 1, term)}　${effect}\n`;
   }
   const plan: ResponsePlan =
     bot && g.turn === 2 ? { text: "" } : responsePlan(g, preferred);

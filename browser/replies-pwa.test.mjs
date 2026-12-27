@@ -67,7 +67,7 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  await page.click('#sound');await page.locator('.intersection').nth(1).click();assert.equal(await page.evaluate(()=>audioStarts.length),2);
  const saved=await page.evaluate(()=>localStorage.getItem('yiyigo-v1'));
  for(let index=0;index<3;index++){
-  await page.click('[data-dialog="insight-dialog"]');await page.click(`[data-eye-lesson="${index}"]`);await page.click('#lesson-line-start');
+  if(await page.isVisible('#coach-close'))await page.click('#coach-close');await page.click('[data-dialog="insight-dialog"]');await page.click(`[data-eye-lesson="${index}"]`);await page.click('#lesson-line-start');
   assert.equal(await page.locator('#board').getAttribute('data-lesson-step'),'0');assert.equal(await page.locator('#lesson-line-prev').isDisabled(),true);
   for(let step=1;step<=7;step++){
    await page.click('#lesson-line-next');assert.equal(await page.locator('#board').getAttribute('data-lesson-step'),String(step));
@@ -87,9 +87,9 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  // Reload with the network really unavailable: code, Pixi, teaching and Worker must work.
  await context.setOffline(true);await page.reload();await page.waitForSelector('#board[data-stone-count="2"]');
  await page.click("[data-dialog=new-dialog]");await page.check("[name=opponent][value=bot]");
- page.once('dialog',dialog=>dialog.accept());await page.click('#new');
+ await page.click('#new');await page.click('#accept-action');
  await page.locator('.intersection').nth(0).click();await page.waitForSelector('#board[data-stone-count="2"]');
- await page.click('[data-dialog="insight-dialog"]');await page.click('[data-eye-lesson="2"]');await page.click('#lesson-line-start');
+ if(await page.isVisible('#coach-close'))await page.click('#coach-close');await page.click('[data-dialog="insight-dialog"]');await page.click('[data-eye-lesson="2"]');await page.click('#lesson-line-start');
  await page.click('#lesson-line-next');await page.click('#lesson-line-next');
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(350);
  await page.screenshot({path:'artifacts/eyes-replies-mobile.png',fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -122,17 +122,17 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  await page.waitForFunction(()=>!document.querySelector('#pwa-check').disabled);
  assert.match(await page.locator('#pwa-update-status').textContent(),/新版本已准备好/);
  assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),beforeUpdate);
- page.once('dialog',dialog=>dialog.dismiss());await page.click('#pwa-update');assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'2');
+ await page.click('#pwa-update');await page.click('#confirm-action button[value=cancel]');assert.equal(await page.locator('#board').getAttribute('data-stone-count'),'2');
  // Updating from a lesson must save the original free game, and must stop if saving fails.
- await page.keyboard.press('Escape');await page.click('[data-dialog="insight-dialog"]');await page.click('[data-eye-lesson="2"]');
+ await page.keyboard.press('Escape');if(await page.isVisible('#coach-close'))await page.click('#coach-close');await page.click('[data-dialog="insight-dialog"]');await page.click('[data-eye-lesson="2"]');
  await page.click('[data-dialog="settings-dialog"]');await page.click("[data-section=general]");
  await page.evaluate(()=>{window.originalStorageWrite=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError');};});
- page.once('dialog',dialog=>dialog.accept());await page.click('#pwa-update');
+ await page.click('#pwa-update');await page.click('#accept-action');
  await page.waitForFunction(()=>document.querySelector('#pwa-status').textContent.includes('已取消更新'));
  assert.equal(await page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting),true);
  assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),beforeUpdate);
  await page.evaluate(()=>{Storage.prototype.setItem=window.originalStorageWrite;});
- page.once('dialog',dialog=>dialog.accept());await Promise.all([page.waitForEvent('load'),page.click('#pwa-update')]);
+ await page.click('#pwa-update');await Promise.all([page.waitForEvent('load'),page.click('#accept-action')]);
  await page.waitForSelector('#board[data-stone-count="2"]');
  assert.equal(await page.evaluate(()=>localStorage.getItem('yiyigo-v1')),beforeUpdate);
  const keys=await page.evaluate(()=>caches.keys());assert.ok(keys.includes('unrelated-app-cache'));assert.ok(keys.some(k=>k.endsWith('-qa1')));
@@ -143,7 +143,7 @@ test('reply lessons, impact sound and PWA offline/update lifecycle', {timeout:12
  await oldTab.close();await context.setOffline(false);
  revision=2;await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update();});
  if(!await page.locator('#settings-dialog').isVisible())await page.click('[data-dialog="settings-dialog"]');await page.click("[data-section=general]");await page.waitForSelector('#pwa-update:not([hidden])');
- page.once('dialog',dialog=>dialog.accept());await Promise.all([page.waitForEvent('load'),page.click('#pwa-update')]);
+ await page.click('#pwa-update');await Promise.all([page.waitForEvent('load'),page.click('#accept-action')]);
  await page.waitForSelector('#board[data-stone-count="2"]');
  const finalKeys=await page.evaluate(()=>caches.keys());
  assert.equal(finalKeys.filter(k=>k.startsWith('yiyigo:')&&!k.endsWith(':games')&&!k.endsWith(':engine-v1')).length,1);

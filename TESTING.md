@@ -1,3 +1,9 @@
+# 棋盘辅助、恶手提醒和围棋术语
+
+`npm run check` 通过 307 项测试及构建。对局面验证单块多子打吃、双打吃、伸出自救、漏救、自紧气、星位、小目、三三、天元、尖、小飞和一间跳。Chromium 回归通过 31 项，另以 `YIYIGO_BROWSER_PREVIEW=1` 单独通过子路径发布构建测试。覆盖新局确认和取消、PWA 更新、棋谱恢复、自动讲解、语音演示、离线和引擎降级。
+
+WebKit 触屏模拟通过 assists、layout-modes、move-preview 测试。双人局和恢复的人机局均确认风险点第一次不写入存档，换点或取消不复用上次确认，第二次点原处才下。检查快捷面板、术语说明、名局隔离、320×568 至 1180×820 的提醒布局。新增截图 `artifacts/assist-menu.png`、`assist-guard.png`、`assist-points.png`、`assist-coach.png`、`assist-tablet.png`、`assist-review.png` 和 `assist-confirm.png`。未使用实体 iPhone 或 iPad。即时提醒只覆盖局部可验证的风险，不是全局损失评估。
+
 # 落子预览与小弈面板
 
 `npm run check` 通过 304 项测试及构建。Chromium 运行 coach、engine-status、preferences、territory、layout 和 move-preview 共 20 项测试，全部通过。覆盖直接落子、预览、原局恢复、b20 离线地盘对比、语音与变化同步、棋谱与引擎降级。

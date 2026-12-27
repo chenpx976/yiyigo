@@ -1,3 +1,4 @@
+import { moveTerms } from "./move-guidance";
 import type { Presentation } from "./coach-playback";
 import { indexOfPoint } from "./lessons/course";
 
@@ -64,9 +65,30 @@ export class CoachCues {
     const hits = this.board.querySelectorAll(".intersection");
     const content = document.createDocumentFragment();
     let line: DocumentFragment | HTMLElement = content;
-    for (const key of text.split(/\b([A-HJ-T](?:1[0-9]|[1-9]))\b/g)) {
+    for (const key of text.split(
+      /(\b[A-HJ-T](?:1[0-9]|[1-9])\b|「[^」\n]+」)/g,
+    )) {
       const start = offset;
       offset += key.length;
+      const term = key.slice(1, -1);
+      if (key.startsWith("「") && Object.hasOwn(moveTerms, term)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "move-term";
+        button.textContent = key;
+        button.setAttribute("aria-label", "解释术语" + term);
+        button.onclick = () => {
+          this.interrupt?.();
+          const dialog = document.getElementById(
+            "term-dialog",
+          ) as HTMLDialogElement;
+          dialog.querySelector("h2")!.textContent = term;
+          dialog.querySelector("p")!.textContent = moveTerms[term];
+          dialog.showModal();
+        };
+        line.append(button);
+        continue;
+      }
       if (!/^[A-HJ-T]\d{1,2}$/.test(key)) {
         if (
           view.prompt &&
