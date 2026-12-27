@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { chromium, webkit } from "playwright";
-import { startBot } from "./menu.mjs";
+import { startBot, tapCheck } from "./menu.mjs";
 
 test("preview compares legal positions, retargets and confirms only once", async (t) => {
   const s = await preview({
@@ -54,7 +54,7 @@ test("preview compares legal positions, retargets and confirms only once", async
   assert.equal(await save(), three);
   await p.tap("#move-mode");
   for (let i = 0; i < 3; i++) await p.tap("#undo");
-  await startBot(p, "b15");
+  await startBot(p, "b15", true);
   await hit(40);
   await count(2);
   await p.waitForSelector("#win-meter:visible");
@@ -141,7 +141,7 @@ test("preview compares legal positions, retargets and confirms only once", async
   await p.tap("[data-dialog=settings-dialog]");
   assert.ok(await p.isChecked("[name=placement][value=preview]"));
   await p.tap("[data-section=general]");
-  await p.uncheck("#danger-setting");
+  await tapCheck(p, "#danger-setting", false);
   await p.tap("#settings-dialog [data-close]");
   assert.equal(await p.isChecked("#danger-toggle"), false);
   await hit(other);

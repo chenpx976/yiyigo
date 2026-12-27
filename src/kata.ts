@@ -1,5 +1,6 @@
-import { Go } from "./engine";
-import type { Cell, Color } from "./engine";
+import type { Go } from "./engine";
+import { areaTotals, benson } from "./benson";
+import { koAt, ladders } from "./ladder";
 import { groups, restorePosition } from "./position";
 
 export type Network = "b20" | "b6" | "b10" | "b15";
@@ -65,112 +66,51 @@ export interface Advice {
   bestLead?: number;
 }
 
-// Local ladder features only. Each defence can extend or capture an adjacent
-// attacker. Unknown lines (ko, depth or node budget) never prove a capture.
-function ladders(cells: Cell[], n: number) {
-  const g = new Go(n);
-  g.board = cells.slice();
-  const trapped: number[] = [],
-    attacks: { point: number; color: Color }[] = [];
-  let budget = 128;
-  function forced(
-    anchor: number,
-    defender: Color,
-    defend: boolean,
-    depth: number,
-  ): boolean {
-    if (!g.board[anchor]) return true;
-    if (--budget < 0 || depth > 2 * n + 4) return false;
-    const group = g.group(anchor);
-    if (group.liberties.size > 2 || (defend && group.liberties.size !== 1))
-      return false;
-    const moves = group.liberties;
-    const attacker = defender === 1 ? 2 : 1;
-    if (defend)
-      for (const i of group.stones)
-        for (const q of g.neighbors(i)) {
-          if (g.board[q] !== attacker) continue;
-          const other = g.group(q);
-          if (other.liberties.size === 1) moves.add([...other.liberties][0]);
-        }
-    for (const p of moves) {
-      const err = g.play(p, defend ? defender : attacker);
-      if (err?.includes("打劫")) return false;
-      if (err) continue;
-      const caught = forced(anchor, defender, !defend, depth + 1);
-      g.undo();
-      if (caught !== defend) return caught;
-    }
-    return defend;
-  }
-  for (const c of groups(g)) {
-    if (budget <= 0) break;
-    if (c.liberties.size > 2) continue;
-    let caught = false;
-    if (c.liberties.size === 1) caught = forced(c.anchor, c.color, true, 0);
-    else
-      for (const p of c.liberties) {
-        if (g.play(p, c.color === 1 ? 2 : 1)) continue;
-        if (forced(c.anchor, c.color, true, 1)) {
-          attacks.push({ point: p, color: c.color });
-          caught = true;
-        }
-        g.undo();
-      }
-    if (caught) trapped.push(...c.stones);
-  }
-  return { trapped, attacks };
-}
-
-// g170 input version 7, area rules. Mark single-colour regions without resolving dead stones.
-export function features(g: Go, komi: number) {
+// KataGo V7 for this game's positional superko, area scoring, no tax,
+// no suicide and no button. Encore and optional handicap planes stay zero.
+export function features(
+  g: Go,
+  komi: number,
+  board = new Float32Array(22 * g.board.length),
+  rules = new Float32Array(19),
+) {
   const area = g.board.length;
-  const board = new Float32Array(22 * area);
-  const rules = new Float32Array(19);
   const mark = (plane: number, i: number) => (board[plane * area + i] = 1);
   board.fill(1, 0, area);
-  for (const chain of groups(g)) {
+  const chains = groups(g);
+  const { area: owners } = benson(g, chains);
+  for (const chain of chains) {
     for (const i of chain.stones) {
       mark(chain.color === g.turn ? 1 : 2, i);
-      mark(chain.color === g.turn ? 18 : 19, i);
-      if (chain.liberties.size <= 3) mark(2 + chain.liberties.size, i);
+      if (chain.liberties.size >= 1 && chain.liberties.size <= 3)
+        mark(2 + chain.liberties.size, i);
     }
     if (chain.color !== g.turn && chain.liberties.size === 1) {
-      const i = [...chain.liberties][0];
+      const [i] = chain.liberties;
       if (restorePosition(g).play(i)?.startsWith("打劫")) mark(6, i);
     }
   }
-  const seen = new Set<number>();
-  g.board.forEach((cell, i) => {
-    if (cell || seen.has(i)) return;
-    const region = new Set([i]);
-    let colors = 0;
-    for (const p of region) {
-      seen.add(p);
-      for (const q of g.neighbors(p)) {
-        if (g.board[q]) colors |= g.board[q];
-        else region.add(q);
-      }
-    }
-    if (colors === 1 || colors === 2)
-      for (const p of region) mark(colors === g.turn ? 18 : 19, p);
-  });
-  for (let k = 0; k < 5; k++) {
+  for (let i = 0; i < area; i++)
+    if (owners[i]) mark(owners[i] === g.turn ? 18 : 19, i);
+  let history = 0;
+  for (let k = 0; k < (g.ended ? 1 : 5); k++) {
     const h = g.history.at(-1 - k);
     if (!h || h.color !== (k % 2 ? g.turn : 3 - g.turn)) break;
+    history++;
     if (h.move === null) rules[k] = 1;
     else mark(9 + k, h.move);
   }
-  let previous = g.board;
-  let chase = ladders(previous, g.n);
+  let chase = ladders(g.board, g.n, koAt(g, 0));
   for (const a of chase.attacks) if (a.color !== g.turn) mark(17, a.point);
   for (let k = 0; k < 3; k++) {
-    const cells = k === 0 ? g.board : (g.history.at(-k)?.board ?? previous);
-    if (cells !== previous) chase = ladders(cells, g.n);
-    for (const p of chase.trapped) mark(14 + k, p);
-    previous = cells;
+    if (k && k <= history)
+      chase = ladders(g.history.at(-k)!.board, g.n, koAt(g, k));
+    for (const i of chase.trapped) mark(14 + k, i);
   }
-  const self = g.turn === 1 ? -komi : komi;
+  const self = Math.min(
+    area + 20,
+    Math.max(-area - 20, g.turn === 1 ? -komi : komi),
+  );
   rules[5] = self / 20;
   rules[6] = 1;
   rules[7] = 0.5;
@@ -295,7 +235,7 @@ export async function search(
         // Reserve a visit with zero reward while sibling leaves are gathered.
         edge.visits++;
         if (g.ended) {
-          const totals = g.score(komi);
+          const totals = areaTotals(g, komi);
           pending.push({
             g,
             path,

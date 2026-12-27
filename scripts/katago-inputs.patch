@@ -1,0 +1,16 @@
+--- a/cpp/command/gtp.cpp
++++ b/cpp/command/gtp.cpp
+@@ -1608,4 +1608,13 @@
+         NNOutput* nnOutput = buf.result.get();
++        const int len = board.x_size * board.y_size * 22;
++        vector<float> spatial(len), global(19);
++        NNInputs::fillRowV7(board,hist,nextPla,nnInputParams,board.x_size,board.y_size,false,spatial.data(),global.data());
++        out << "v7spatial";
++        for(int i=0; i<len; i++)
++          if(spatial[i] != 0) out << " " << i;
++        out << endl << "v7global";
++        for(float x : global) out << " " << x;
++        out << endl;
+         out << "symmetry " << symmetry << endl;
+         out << "whiteWin " << Global::strprintf("%.6f",nnOutput->whiteWinProb) << endl;
+         out << "whiteLoss " << Global::strprintf("%.6f",nnOutput->whiteLossProb) << endl;

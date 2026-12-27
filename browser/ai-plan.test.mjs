@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { preview } from "vite";
-import { startBot } from "./menu.mjs";
+import { startBot, tapCheck } from "./menu.mjs";
 
 async function setup(t) {
   const server = await preview({
@@ -57,15 +57,15 @@ async function setup(t) {
 test("independent roles, real inference, shared suggestions and no deep preload", async (t) => {
   const p = await setup(t);
   await p.tap("[data-dialog=settings-dialog]");
-  await p.check("[name=preset][value=balanced]");
-  await p.check("[name=role][value=deep]");
+  await tapCheck(p, "[name=preset][value=balanced]");
+  await tapCheck(p, "[name=role][value=deep]");
   assert.ok(await p.isChecked("[name=play-level][value=b15]"));
-  await p.check("[name=play-level][value=b20]");
+  await tapCheck(p, "[name=play-level][value=b20]");
   assert.ok(await p.isChecked("[name=preset][value=custom]"));
-  await p.check("[name=role][value=bot]");
+  await tapCheck(p, "[name=role][value=bot]");
   assert.ok(await p.isChecked("[name=play-level][value=b6]"));
-  await p.check("[name=play-level][value=local]");
-  await p.check("[name=role][value=lesson]");
+  await tapCheck(p, "[name=play-level][value=local]");
+  await tapCheck(p, "[name=role][value=lesson]");
   assert.ok(await p.isChecked("[name=play-level][value=b10]"));
   await p.locator("#settings-dialog").evaluate((el) => (el.scrollTop = 0));
   await p.waitForTimeout(350);
@@ -79,11 +79,11 @@ test("independent roles, real inference, shared suggestions and no deep preload"
   await p.waitForURL((url) => !url.hash.endsWith("/settings"));
   await p.reload();
   await p.waitForSelector("#board[data-renderer]");
-  await startBot(p);
+  await startBot(p, undefined, true);
   await p.locator(".intersection").nth(40).tap();
   await p.waitForSelector('#board[data-stone-count="2"]');
   await p.waitForSelector('#coach-engine:text("KataGo b10")');
-  await p.check("#board-features [data-feature=points]");
+  await tapCheck(p, "#board-features [data-feature=points]");
   await p.waitForSelector(".candidate");
   await p.tap("#coach-close");
   await p.tap("#ask-coach");
@@ -94,9 +94,9 @@ test("independent roles, real inference, shared suggestions and no deep preload"
     ["b10", "standard", false, null],
   ]);
   await p.tap("#assist-open");
-  await p.check("#guard-move");
-  await p.check("[name=guard][value=strict]");
-  await p.check("#try-first");
+  await tapCheck(p, "#guard-move");
+  await tapCheck(p, "[name=guard][value=strict]");
+  await tapCheck(p, "#try-first");
   await p.tap("#assist-dialog [data-close]");
   await p.waitForURL((url) => !url.hash.endsWith("/assist"));
   await p
@@ -115,7 +115,7 @@ test("independent roles, real inference, shared suggestions and no deep preload"
     (await p.isVisible("#coach-ask")) &&
     (await p.getAttribute("#coach-ask", "aria-expanded")) === "false"
   )
-    await p.click("#coach-ask");
+    await p.tap("#coach-ask");
   await p.fill("#coach-query", "下一手怎么下");
   await p.press("#coach-query", "Enter");
   await p.waitForSelector('#coach-engine:text("KataGo b10")');
@@ -125,8 +125,8 @@ test("independent roles, real inference, shared suggestions and no deep preload"
 test("strict check, cancellation, explicit override and fallback never commit stale moves", async (t) => {
   const p = await setup(t);
   await p.tap("#assist-open");
-  await p.check("#guard-move");
-  await p.check("[name=guard][value=strict]");
+  await tapCheck(p, "#guard-move");
+  await tapCheck(p, "[name=guard][value=strict]");
   await p.waitForTimeout(300);
   await p.screenshot({ path: "artifacts/plan-guard.png" });
   await p.tap("#assist-dialog [data-close]");

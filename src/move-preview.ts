@@ -1,3 +1,4 @@
+import { ladderAttack } from "./ladder";
 import { checkMove, type Check } from "./move-check";
 import type { Level } from "./kata";
 import { immediateRisk, moveTerm } from "./move-guidance";
@@ -216,8 +217,18 @@ export function setupMovePreview(ctx: {
         if (token !== pending || game !== ctx.game() || document.hidden)
           return cancel();
         if (message) {
+          const attack =
+            analysis.liberties === 2 ? ladderAttack(after, point) : undefined;
+          const reason =
+            attack === undefined
+              ? ""
+              : `对方可在 ${coord(attack, game.n)} 打吃，有被征吃的风险。`;
           warning.textContent =
-            message + "仍想下，请再点一次 " + coord(point, game.n) + "。";
+            message +
+            reason +
+            "仍想下，请再点一次 " +
+            coord(point, game.n) +
+            "。";
           return;
         }
         delete panel.dataset.warning;

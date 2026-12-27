@@ -1343,6 +1343,12 @@ export class CoachPanel {
         );
       return;
     }
+    if (/征子|征吃|引征/.test(q)) {
+      if (this.selected < 0 || !g.board[this.selected])
+        return this.note("先点一颗对方的棋子，再问「能征吃吗」。征子要连续打吃，让对方每次只能往一个方向逃。");
+      const text = countLiberties(g, this.selected);
+      return this.note(text.includes("征子") ? text : text + "当前没有确认能连续打吃的征子路线。");
+    }
     if (/眼|活|死/.test(q)) return this.eyes(this.selected);
     if (/断点|切断/.test(q)) {
       const cuts = cutCandidates(g);

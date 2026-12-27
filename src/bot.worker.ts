@@ -113,9 +113,12 @@ async function evaluate(
   const board = new Float32Array(b * 22 * area),
     rules = new Float32Array(b * 19);
   games.forEach((g, i) => {
-    const input = features(g, komi);
-    board.set(input.board, i * 22 * area);
-    rules.set(input.rules, i * 19);
+    features(
+      g,
+      komi,
+      board.subarray(i * 22 * area, (i + 1) * 22 * area),
+      rules.subarray(i * 19, (i + 1) * 19),
+    );
   });
   const scalar = (v: number) => new ort.Tensor("float32", [v], [1]);
   const out = await session.run({
@@ -125,9 +128,13 @@ async function evaluate(
     quadratic: scalar((x * x) / 100 - 0.1),
   });
   return games.map((g, i) => {
-    const win = Number(out.win.data[3 * i]),
-      loss = Number(out.win.data[3 * i + 1]),
-      lead = Number(out.score.data[4 * i]) * 20;
+    // g170 v8: [self-play score, stdev, lead, variance time].
+    // Positional superko + area scoring excludes the no-result class.
+    const w = Number(out.win.data[3 * i]),
+      l = Number(out.win.data[3 * i + 1]);
+    const win = w / (w + l),
+      loss = l / (w + l),
+      lead = Number(out.score.data[4 * i + 2]) * 20;
     const policy = (out.policy.data as Float32Array).slice(
       i * (area + 1),
       (i + 1) * (area + 1),

@@ -1,3 +1,4 @@
+import { benson } from "./benson";
 import type { Go, Color } from './engine';
 import { restorePosition } from './position';
 
@@ -43,26 +44,10 @@ const shapes=new Map(patterns.map(([name,p])=>[signature(p),name]));
 export function eyeShape(points:number[],n:number):string|null {
   return points.length<=6?shapes.get(signature(points.map(p=>[p%n,Math.floor(p/n)])))??null:null;
 }
-/** Conservative pass-alive fixed point (empty regions only).
- * A region survives only while ALL its boundary chains survive. Each chain
- * must have two regions whose EVERY point is its liberty. Repeated elimination
- * prevents an unsafe supporting stone from certifying the surrounding chain.
- * Separate chains remain separate; failure is unknown, never a death verdict.
- */
-function vitalRegions(game:Go,anchor:number,regions:EyeRegion[]):EyeRegion[] {
+// Failure to prove unconditional life is not a death verdict.
+function vitalRegions(game:Go,anchor:number):number[][] {
   if(!game.board[anchor])return [];
-  const color=game.board[anchor],blocks=new Map<number,Set<number>>();
-  for(const region of regions)if(region.color===color)for(const id of region.chains)
-    if(!blocks.has(id))blocks.set(id,game.group(id).liberties);
-  let remaining=regions.filter(r=>r.color===color);
-  while(true){
-    const removed=[...blocks].filter(([,liberties])=>remaining.filter(r=>r.points.every(p=>liberties.has(p))).length<2).map(([id])=>id);
-    if(!removed.length)break;
-    for(const id of removed)blocks.delete(id);
-    remaining=remaining.filter(r=>r.chains.every(id=>blocks.has(id)));
-  }
-  const liberties=blocks.get(Math.min(...game.group(anchor).stones));
-  return liberties?remaining.filter(r=>r.points.every(p=>liberties.has(p))):[];
+  return benson(game).vitalEyes.get(Math.min(...game.group(anchor).stones))??[];
 }
 export function analyzeEyes(game:Go,selected:number):EyeAnalysis|null {
   if(selected<0||selected>=game.board.length)return null;
@@ -71,18 +56,20 @@ export function analyzeEyes(game:Go,selected:number):EyeAnalysis|null {
   if(anchor<0)return null;
   const color=game.board[anchor] as Color;
   const regions=all.filter(r=>r.color===color&&r.chains.includes(anchor)&&r.points.length<=6);
-  const secure=vitalRegions(game,anchor,all).map(r=>r.points),alive=secure.length>=2,candidates:EyeCandidate[]=[];
+  const proof=benson(game);
+  const secure=proof.vitalEyes.get(anchor)??[],alive=secure.length>=2,candidates:EyeCandidate[]=[];
   if(!alive&&!game.ended)for(const region of regions){
     // Restricted to named basic shapes. Shape names alone never certify life/death.
     if(region.chains.length!==1||!eyeShape(region.points,game.n))continue;
     for(const point of region.points){
       const copy=restorePosition(game);if(copy.play(point,color))continue;
-      const eyes=vitalRegions(copy,anchor,eyeRegions(copy)).map(r=>r.points);
+      const eyes=vitalRegions(copy,anchor);
       if(eyes.length>=2)candidates.push({point,eyes});
     }
   }
   const names=[...new Set(regions.map(r=>eyeShape(r.points,game.n)).filter((v):v is string=>v!==null))];
-  const note=alive?'两眼已确认：至少两个独立眼区满足安全条件，参与围眼的每个实连棋块均有两眼支撑。':
+  const inside=proof.area[anchor]===3-color;
+  const note=inside?'这块棋被围在对方已活的眼区里。对方即使停一手，你也无法在这里做出两只眼。面积估算会把这里算给对方。':alive?'两眼已确认：至少两个独立眼区满足安全条件，参与围眼的每个实连棋块均有两眼支撑。':
     candidates.length?`${names.join('、')||'局部眼区'}：有分眼候选。菱形表示${color===1?"黑":"白"}方合法补一手后可确认两眼；可对比双方先占要点的单手变化，未搜索后续应对。`:
     regions.some(r=>r.chains.length>1)?'边界涉及多个未实连棋块，不能把虚连当成完整眼壁；暂不判断死活。':
     regions.length?`${names.join('、')||'局部眼区'}：暂未确认两眼或一手做活。仍可能通过外部连接、提子或劫求活，不据此判死。`:
@@ -101,7 +88,7 @@ export function previewEyeAttack(game:Go,eyes:EyeAnalysis,point:number):EyeAttac
   const copy=restorePosition(game),error=copy.play(point,color);
   if(error)return {...result,error};
   result.captured=game.board.flatMap((stone,p)=>stone&&!copy.board[p]?[p]:[]);
-  result.secure=vitalRegions(copy,eyes.anchor,eyeRegions(copy)).map(r=>r.points);
+  result.secure=vitalRegions(copy,eyes.anchor);
   result.contested=eyes.regions.filter(r=>r.points.includes(point)).flatMap(r=>r.points)
     .filter(p=>!copy.board[p]&&!result.secure.some(r=>r.includes(p)));
   return result;

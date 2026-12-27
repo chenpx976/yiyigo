@@ -1,3 +1,4 @@
+import { tapCheck } from "./menu.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -30,8 +31,8 @@ test("in-game switches, candidate marks, warning override and cancellation", asy
     });
   };
   await p.tap("#assist-open");
-  await p.check("#guard-move");
-  await p.check("#live-features [data-feature=points]");
+  await tapCheck(p, "#guard-move");
+  await tapCheck(p, "#live-features [data-feature=points]");
   await snap("menu");
   await p.tap("#assist-dialog [data-close]");
   await p.waitForURL(url=>!url.hash.endsWith("/assist"));
@@ -74,7 +75,7 @@ test("in-game switches, candidate marks, warning override and cancellation", asy
   await p.tap("#ask-coach");
   await p.tap("#assist-open");
   assert.ok(await p.isChecked("#guard-move"));
-  await p.check("#try-first");
+  await tapCheck(p, "#try-first");
   await p.tap("#assist-dialog [data-close]");
   await p.waitForURL(url=>!url.hash.endsWith("/assist"));
   const bot = await saved();
@@ -115,7 +116,7 @@ test("in-game switches, candidate marks, warning override and cancellation", asy
   await p.tap("#next");
   await p.tap("#assist-open");
   assert.equal(await p.isVisible("#guard-move"), false);
-  await p.check("#live-features [data-feature=points]");
+  await tapCheck(p, "#live-features [data-feature=points]");
   await p.tap("#assist-dialog [data-close]");
   await p.waitForURL(url=>!url.hash.endsWith("/assist"));
   if (!(await p.isVisible("#coach"))) await p.tap("#ask-coach");

@@ -1,3 +1,4 @@
+import { areaTotals } from "./benson";
 import { EnginePool } from "./ai-plan";
 import { confirmAction } from "./confirm-action";
 import { engineStatus } from "./engine-status";
@@ -361,9 +362,9 @@ function move(i: number | null,engine?:string,reply?:Recommendation,analysis?:Ad
   const captured = game.captures[color] - before;
   if (game.ended) {
     if(!document.body.classList.contains("focus-mode"))coach.open();
-    const score = game.score();
+    const score = areaTotals(game,7.5);
     msg(
-      `双方停着。面积粗计：黑 ${score[1]}，白 ${score[2]}（贴 7.5）。未判死活；有争议可悔棋继续下。`,
+      `双方停着。面积粗计：黑 ${score[1]}，白 ${score[2]}（贴 7.5）。已计入能确认的眼内死子。有争议可悔棋继续下。`,
     );
     return;
   }

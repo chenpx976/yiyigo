@@ -1,3 +1,4 @@
+import { ladderAttack } from "./ladder";
 import { moveTerm } from "./move-guidance";
 import { linkRoutes } from "./link-pattern";
 import { Go, analyzeMove, type MoveAnalysis } from "./engine";
@@ -34,6 +35,7 @@ export function danger(game: Go) {
 export function countLiberties(g: Go, i: number) {
   const group = g.group(i);
   const points = Array.from(group.liberties, (p) => coord(p, g.n));
+  const chase = points.length === 2 ? ladderAttack(g, i) : undefined;
   return (
     coord(i, g.n) +
     " 的" +
@@ -44,9 +46,11 @@ export function countLiberties(g: Go, i: number) {
     points.length +
     " 口气。" +
     (points.length <= 5 ? "气在 " + points.join("、") + "。" : "") +
-    (points.length === 1
-      ? "只剩一口气叫作被打吃。先看能否长出、连接或反提。"
-      : "沿上下左右数空点，重复的只算一次，斜角不算。")
+    (chase !== undefined
+      ? `有征子机会。先下 ${coord(chase, g.n)} 打吃，沿途每次只给对方留一口气。若逃路上有接应的棋，征子就可能失败。`
+      : points.length === 1
+        ? "只剩一口气叫作被打吃。先看能否长出、连接或反提。"
+        : "沿上下左右数空点，重复的只算一次，斜角不算。")
   );
 }
 
@@ -102,6 +106,9 @@ function purpose(g: Go, i: number, a: MoveAnalysis, after: Go): string {
   }
   if (a.rescued.length) {
     const saved = at(a.rescued[0]);
+    const attack = a.liberties === 2 ? ladderAttack(after, i) : undefined;
+    if (attack !== undefined)
+      return `${saved} 从一气长到两气，仍有被征吃的风险。对方可在 ${at(attack)} 打吃，接着一路追赶。先找能接应的同伴。`;
     const effect = a.connected > 1 ? "接上同伴" : "往外长一步";
     return `${saved} 原来只剩一气，${effect}救出 ${a.rescued.length} 子，现有 ${a.liberties} 口气。`;
   }
@@ -344,7 +351,7 @@ export function pairCommentary(g: Go) {
         effect = "提掉" + a.captured.length + "子，腾出空间";
       else if (a.rescued.length)
         effect =
-          "救出" + a.rescued.length + "子，现在有" + a.liberties + "口气";
+          "给" + a.rescued.length + "子补气，现在有" + a.liberties + "口气";
       else if (a.atari.length)
         effect = "打吃，" + side(3 - color) + "棋只剩一口气";
       else if (a.liberties === 1) effect = "落下后只剩一口气，容易被提";
@@ -446,6 +453,7 @@ function escape(g: Go, c: Group, preferred?: number | null) {
     if (copy.play(point)) continue;
     const libs = copy.group(c.anchor).liberties.size;
     if (libs < 2 || copy.group(point).liberties.size === 1) continue;
+    if (libs === 2 && ladderAttack(copy, c.anchor) !== undefined) continue;
     const taken = copy.captures[g.turn] - g.captures[g.turn];
     const score = (point === preferred ? 1000 : 0) + libs + taken;
     const method = taken
@@ -503,6 +511,17 @@ export function responsePlan(g: Go, preferred?: number | null): ResponsePlan {
         text: `趁 ${at(c.anchor)} 还没逃出，提掉 ${move.captured.length} 子。`,
       };
   }
+  if (last !== null && g.board[last] === 3 - g.turn) {
+    const attack = ladderAttack(g, last);
+    if (
+      attack !== undefined &&
+      (preferred === undefined || preferred === attack)
+    )
+      return {
+        point: attack,
+        text: `可以试试征子。先在 ${at(attack)} 打吃 ${at(last)} 这块棋。它每逃一步，就接着紧一口气，别让它接到同伴。`,
+      };
+  }
   if (preferred != null) {
     const a = analyzeMove(g, preferred);
     if (!a.error) {
@@ -530,7 +549,7 @@ export function responsePlan(g: Go, preferred?: number | null): ResponsePlan {
     return {
       text:
         at(own[0].anchor) +
-        " 只剩一气，暂时没找到一手能增气的走法。先看看别处有没有机会。",
+        " 只剩一气，暂时没找到能安全脱身的走法。先看看别处有没有机会。",
     };
   if (last == null || preferred === null)
     return { text: "先检查能否提子、补断。确认没有要紧处再考虑停手。" };
@@ -601,7 +620,7 @@ export function turnLesson(g: Go, bot: boolean, preferred?: number | null) {
       effect = a.captured.length
         ? `提掉 ${a.captured.length} 子`
         : a.rescued.length
-          ? `救出 ${a.rescued.length} 子`
+          ? `给 ${a.rescued.length} 子补气`
           : a.atari.length
             ? "打吃白棋"
             : a.connected > 1

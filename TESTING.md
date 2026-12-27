@@ -1,3 +1,36 @@
+# KataGo V7 逐点核对、死活与征子
+
+`npm run check` 通过 338 个测试、类型检查和生产构建。原生参考使用 [KataGo v1.16.3](https://github.com/lightvector/KataGo/tree/v1.16.3/cpp) 的 Eigen CPU 后端与官方原始 g170 权重。输入按本项目规则固定为面积计分、禁止全局同形、禁自杀、无税、无贴子奖励，关闭友好停着。用 `kata-raw-nn 0` 固定方向，独立核对 b6、b10、b15、b20。额外的调试输出只打印原生输入，另用未打补丁的同版本二进制确认全部输出相同。
+
+对 22 个定向局面比较所有 22 层空间输入、19 项全局输入、合法点概率（含停一手）、非法点掩码、逐点归属、双方胜率和当前目差。局面涉及打劫、停手、长征子与引征、角部打吃、破眼和三种尺寸的实战。输入逐项一致。每个浏览器运行 88 组局面与模型组合，最大绝对误差如下，胜率为 0 到 1 的概率。
+
+| 后端 | 策略 | 归属 | 胜负概率 | 当前目差 |
+| --- | ---: | ---: | ---: | ---: |
+| WebKit WebGPU | 0.00000389 | 0.00000471 | 0.00000158 | 0.000508 目 |
+| Chromium WASM | 0.00000402 | 0.00000472 | 0.00000164 | 0.000518 目 |
+
+原生 GTP 的目差只打印三位小数。测试上限为 0.002 目和 0.0001 概率或归属值。比较的是原始网络评估与合法点归一化，未比较 PUCT 搜索后的落点和胜率。另遍历 16 份内置棋谱的 2,379 个未结束局面，空间输入与全局输入均和原生一致。本机 Node 的单局面特征构造耗时中位约 0.19 ms，P95 约 0.62 ms，不含推理。未用实体 iPhone、iPad 测量耗电或温升。Benson 只证明一部分活棋，征子与恶手仍有搜索和估值限制。
+
+## 复现方法
+
+以下从项目根目录运行。KataGo 原生可执行程序、配置与原始权重只用于生成或复核参考数据。日常测试使用仓库内的 `tests/reference/katago-v7.json`。浏览器测试的探针只通过测试服务器加载。
+
+```sh
+node --import tsx --test tests/katago-v7.test.ts
+node --test browser/katago-v7.test.mjs
+TEST_WEBKIT=1 node --test browser/katago-v7.test.mjs
+```
+
+使用同一版官方源码分别编译普通版本与增加输入打印的版本。后者编译前执行 `patch -d "$KATAGO_SOURCE" -p1 < scripts/katago-inputs.patch`，源码目录下应有 `cpp/command/gtp.cpp`。配置文件使用 `cpp/configs/gtp_example.cfg`，四个权重路径及顺序见 README 导出命令。生成脚本按导出脚本核对 SHA-256。第一条命令重写参考文件，第二条命令用未改动的 GTP 核对同机结果，第三条命令遍历内置棋谱。
+
+```sh
+node --import tsx scripts/katago-reference.mjs "$KATA_INPUTS" "$CFG" "$B6" "$B10" "$B15" "$B20"
+node --import tsx scripts/katago-reference.mjs "$KATA_ORIGINAL" "$CFG" "$B6" "$B10" "$B15" "$B20"
+KATAGO_SWEEP=1 node --import tsx scripts/katago-reference.mjs "$KATA_INPUTS" "$CFG" "$B6"
+```
+
+Chromium 回归通过 21 项，包含 b20 离线地盘、错误恢复、恶手提醒、语音与棋谱回放。手机触屏测试使用 tap 并核对选中状态，避免 WebKit 在模拟触屏设备上误发鼠标事件。WebKit 与 Chromium 各通过 5 项触屏测试，检查 390×844 的长征子与引征差异、1180×820 的眼内侵入讲解。截图见 `artifacts/reading-ladder.png` 和 `artifacts/reading-benson.png`。
+
 # 分用途 AI、按需推理与分级恶手检查
 
 `npm run check` 通过类型检查、311 项测试和生产构建。新增测试覆盖三套方案的模型及深度复用条件、贴目和历史隔离、16 项缓存上限、双模型轮换与 b20 释放、目差阈值和模型降级。
