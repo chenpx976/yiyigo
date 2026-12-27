@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-Cwz55wvG.js"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102421"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>弈意 · 棋有呼吸</title><link rel="icon" href="data:,">  <script type="module" crossorigin src="./assets/index-aOQbd-n6.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/CanvasPool-CKS4Uce1.js">
   <link rel="modulepreload" crossorigin href="./assets/canvasUtils-CQKG2nea.js">
   <link rel="modulepreload" crossorigin href="./assets/init-xQkMRtoW.js">
   <link rel="modulepreload" crossorigin href="./assets/RenderTargetSystem-Bh6OvD12.js">
   <link rel="modulepreload" crossorigin href="./assets/getTextureBatchBindGroup-DpA_MlHY.js">
   <link rel="modulepreload" crossorigin href="./assets/CanvasRenderer-Z0t2aJqe.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-BEttYc-h.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-Cup-tWAe.css">
 </head>
 <body>
 <header class="app-header">
@@ -65,6 +65,7 @@
   </section>
   <div class="eye-demo-bar"><button id="eye-demo" hidden aria-pressed="false">演示关键一手</button><div id="eye-comparison" hidden role="group" aria-label="先手结果对比"><button id="eye-own-first" aria-pressed="false">本方先手 · 做活</button><button id="eye-opponent-first" aria-pressed="false">对手先手 · 抢点</button></div><p id="eye-demo-caption" hidden role="status"></p></div>
   <aside class="control-dock" aria-label="棋局操作">
+   <div id="recent-moves" role="group" aria-label="最近落子"></div>
    <div id="play-panel">
     <div class="turn"><span id="turn-stone" class="stone black"></span><div><h2 id="turn">黑棋落子</h2><p id="move">第 1 手 · 从一颗棋子开始</p></div></div>
     <div class="scores"><div>黑提 <strong id="cap-b">0</strong></div><div>白提 <strong id="cap-w">0</strong></div></div>
@@ -122,6 +123,10 @@
   <p id="scope-help"></p>
   <div class="feature-options" id="setting-features"></div>
   <p class="points-help">推荐点按本手相对强弱评分，绿色首选为 100 分。分数不代表胜率。</p>
+  <fieldset class="radio-grid two depth" id="lesson-range"><legend>小弈讲解范围</legend>
+   <label><input type="radio" name="lesson-range" value="pair">最近双方各一手</label>
+   <label><input type="radio" name="lesson-range" value="context">多手回顾</label>
+  </fieldset>
   <fieldset id="engine-options"><div id="profile-options"></div></fieldset>
   <section id="engine-files" aria-label="引擎下载">
    <button id="engine-download" type="button">下载引擎</button>
@@ -132,6 +137,12 @@
   <p class="pref-hint">优先使用 WebGPU，无法启用时切换到 WASM。首次使用自动下载，两个模式共用已下载的模型。加载失败时，小弈会尝试更轻的引擎。</p>
  </div>
  <div id="general-settings" hidden>
+  <fieldset class="radio-grid depth" id="board-layout"><legend>对局与名局布局</legend>
+   <label><input type="radio" name="layout" value="auto" checked>跟随屏幕</label>
+   <label><input type="radio" name="layout" value="minimal">极简</label>
+   <label><input type="radio" name="layout" value="full">完整</label>
+  </fieldset>
+  <p class="fine" id="layout-description"></p>
   <h3>棋盘提示</h3>
   <label class="pref-switch">眼形与分眼候选<input id="eye-hints" type="checkbox" checked></label>
   <label class="pref-switch">断点与双打吃候选<input id="tactical-hints" type="checkbox"></label>
