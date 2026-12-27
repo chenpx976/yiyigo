@@ -1,3 +1,4 @@
+import { AdviceCache, analysisKey, covers, type Plan } from "./ai-plan";
 import { CandidateMarks } from "./candidate-marks";
 import { engineStatus } from "./engine-status";
 import { territoryLesson, TerritoryView } from "./territory";
@@ -62,7 +63,8 @@ interface Context {
   show: (game: Go, point: number) => void;
   pause: () => void;
   practice: (id: number, step: number) => void;
-  worker: () => Worker;
+  worker: (level: Level) => Worker;
+  plan: () => Plan;
   release: (worker: Worker) => void;
   komi: () => number;
   profile: () => Profile;
@@ -85,6 +87,34 @@ export class CoachPanel {
   };
   private repaintAnalysis?: () => void;
   private candidates = new CandidateMarks();
+  private cache = new AdviceCache();
+  private teaching?: Advice;
+  private lessonProfile?: Profile;
+  private lessonTimer?: ReturnType<typeof setTimeout>;
+  interrupt() {
+    clearTimeout(this.lessonTimer);
+    this.lessonTimer = undefined;
+    this.suspendPoints();
+    if (this.pending || this.analyzingRecord) {
+      clearTimeout(this.alarm);
+      this.pending?.terminate();
+      this.pending = undefined;
+      this.analyzingRecord = false;
+    }
+    engineStatus.cancel();
+  }
+  resumeAnalysis() {
+    if (!this.game || this.disabled) return;
+    if (
+      !this.panel.hidden &&
+      !this.playback &&
+      !this.trial &&
+      !this.guess &&
+      this.selected < 0
+    )
+      this.defaultNote();
+    this.updatePoints();
+  }
   private points?: Recommendation;
   private pointPosition?: object;
   private pointProfile?: Profile;
@@ -103,11 +133,12 @@ export class CoachPanel {
       engineStatus.cancel();
     }
   }
-  private updatePoints() {
+  updatePoints() {
     clearTimeout(this.pointsTimer);
     this.candidates.clear();
     const record = this.ctx.record();
     if (
+      document.hidden ||
       !this.game ||
       !this.ctx.features().points ||
       this.disabled ||
@@ -124,9 +155,19 @@ export class CoachPanel {
     if (this.pending || this.analyzingRecord || this.trial || this.guess)
       return;
     // Allow a new game, a seek or a lesson to install its regular analysis first.
+    if (
+      this.bot &&
+      this.lessonTimer &&
+      !this.panel.hidden &&
+      this.selected < 0 &&
+      covers(this.ctx.plan().lesson, this.ctx.plan().points) &&
+      !this.teaching
+    )
+      return;
     this.pointsTimer = setTimeout(
       () => {
         if (
+          !document.hidden &&
           !this.pending &&
           !this.analyzingRecord &&
           !this.trial &&
@@ -135,7 +176,7 @@ export class CoachPanel {
           this.ctx.features().points &&
           !document.body.classList.contains("learning")
         )
-          this.analyze(this.game, false, false, undefined, false, true);
+          this.analyze(this.game, { pointsOnly: true });
       },
       record ? 420 : 80,
     );
@@ -555,6 +596,8 @@ export class CoachPanel {
   }
 
   private clear() {
+    clearTimeout(this.lessonTimer);
+    this.lessonTimer = undefined;
     el("win-meter").hidden = true;
     el("coach-assists").hidden = false;
     this.repaintAnalysis = undefined;
@@ -642,18 +685,30 @@ export class CoachPanel {
     const position = last ?? game;
     if (
       this.pointPosition !== position ||
-      this.pointProfile !== this.ctx.profile()
+      this.pointProfile !== this.ctx.plan().points ||
+      this.lessonProfile !== this.ctx.plan().lesson
     ) {
       this.pointPosition = position;
-      this.pointProfile = this.ctx.profile();
+      this.pointProfile = this.ctx.plan().points;
+      this.lessonProfile = this.ctx.plan().lesson;
+      this.teaching = undefined;
       this.boardAdvice = undefined;
-      this.points = replyForMove?.response;
+      this.points =
+        replyForMove && covers(replyForMove.profile, this.pointProfile)
+          ? replyForMove.response
+          : undefined;
     }
-    this.engine = replyForMove?.engine ?? "本机讲解";
+    const teachingProfile =
+      this.teaching === this.boardAdvice
+        ? this.ctx.plan().points
+        : this.ctx.plan().lesson;
+    this.engine = this.teaching
+      ? engineLabel(this.teaching.engine, teachingProfile.level)
+      : (replyForMove?.engine ?? "本机讲解");
     engineStatus.sync(
       last ?? game,
       game.history.length,
-      this.ctx.profile(),
+      bot ? this.ctx.profile() : this.ctx.plan().lesson,
       disabled
         ? ""
         : this.ctx.record()
@@ -661,8 +716,10 @@ export class CoachPanel {
           : bot
             ? "小弈陪练"
             : "双人对弈 · 小弈分析",
-      replyForMove?.analysis,
+      this.teaching ? undefined : replyForMove?.analysis,
     );
+    if (this.teaching)
+      engineStatus.done(this.teaching, teachingProfile, "小弈讲解", true);
     this.disabled = disabled;
     el("ask-coach").hidden = disabled;
     el("ask-coach").textContent = this.ctx.record() ? "AI 讲解" : "问小弈";
@@ -722,13 +779,35 @@ export class CoachPanel {
         g.neighbors(last).some((i) => c.stones.has(i)),
     );
   }
+  private scheduleLesson() {
+    clearTimeout(this.lessonTimer);
+    this.lessonTimer = undefined;
+    const { hints, win, territory } = this.ctx.features();
+    const previous = this.currentReply();
+    if (
+      document.hidden ||
+      !this.game.history.length ||
+      this.busy ||
+      this.teaching ||
+      previous?.analysis?.warning ||
+      (previous && covers(previous.profile, this.ctx.plan().lesson)) ||
+      !(hints || win || territory)
+    )
+      return;
+    this.lessonTimer = setTimeout(() => {
+      this.lessonTimer = undefined;
+      if (document.hidden || this.playback || this.trial || this.panel.hidden)
+        return;
+      if (!this.pending) this.analyze(this.game, { automatic: true });
+    }, 450);
+  }
   private question() {
     const g = this.game,
       risk = this.freshRisk();
     const { context, plan } = turnLesson(
       g,
       true,
-      this.currentReply()?.response?.moves[0],
+      this.teaching?.move ?? this.currentReply()?.response?.moves[0],
     );
     const own = risk?.color === g.turn;
     const anchor = risk && coord(risk.anchor, g.n);
@@ -739,7 +818,7 @@ export class CoachPanel {
       : this.ctx.shortLesson() && plan.point !== undefined
         ? "可以试试 " + coord(plan.point, g.n) + "，" + plan.text
         : observation(g);
-    const analysis = this.currentReply()?.analysis;
+    const analysis = this.teaching ?? this.currentReply()?.analysis;
     const hints = this.ctx.features().hints;
     this.note(
       (this.ctx.shortLesson() ? pairCommentary(g) : context) +
@@ -751,21 +830,25 @@ export class CoachPanel {
       true,
     );
     this.offerAnalysis(analysis);
+    // Leave the immediate local lesson readable during fast play.
+    this.scheduleLesson();
     if (!hints) return;
     this.panel.dataset.question = "ask";
     this.action("变化演示", () => {
       this.last();
       if (this.cues.view?.suggestion) this.read(false);
-      else this.analyze(g, false, false, undefined, true);
+      else this.analyze(g, { demonstrate: true });
     });
+    this.action("深入分析", () => this.analyze(g, { deep: true }));
   }
   private last() {
     const g = this.game;
     const index = g.history.length - 1;
     const mine = this.bot && index > 0 && g.history[index].color === 2;
-    const response = this.currentReply()?.response;
+    const response = this.teaching?.suggestion ?? this.currentReply()?.response;
     const { text, plan, context } = turnLesson(g, this.bot, response?.moves[0]);
-    const analysis = this.currentReply()?.analysis ?? this.boardAdvice;
+    const analysis =
+      this.teaching ?? this.currentReply()?.analysis ?? this.boardAdvice;
     const hints = this.ctx.features().hints;
     const lesson =
       (this.ctx.shortLesson() ? pairCommentary(g) : context) +
@@ -794,7 +877,7 @@ export class CoachPanel {
       this.action(mine ? "再看我的一手" : "回看这手", () => this.replay(j));
     }
     if (!this.busy && !g.ended)
-      this.action("深入分析", () => this.analyze(this.game));
+      this.action("深入分析", () => this.analyze(this.game, { deep: true }));
   }
   private risks() {
     const all = danger(this.game);
@@ -827,7 +910,10 @@ export class CoachPanel {
         " 手。点右箭头逐手看讲解，点「实战后续」看开局。";
     this.note(text, "名局讲解");
     this.recordActions();
+    const { hints, win, territory } = this.ctx.features();
     if (
+      document.hidden ||
+      !(hints || win || territory) ||
       !cursor ||
       cursor >= moves.length ||
       g.ended ||
@@ -839,7 +925,7 @@ export class CoachPanel {
     this.analyzingRecord = true;
     engineStatus.start();
     el("coach-engine").textContent = "名局讲解 · 分析中";
-    this.alarm = setTimeout(() => this.analyze(g, false, false, text), 400);
+    this.alarm = setTimeout(() => this.analyze(g, { recordText: text }), 400);
   }
   private recordActions() {
     const record = this.ctx.record();
@@ -861,40 +947,63 @@ export class CoachPanel {
     }
     if (cursor && this.ctx.features().hints)
       this.action("分析这手", () =>
-        this.analyze(beforeMove(this.game, cursor - 1), true),
+        this.analyze(beforeMove(this.game, cursor - 1), { compare: true }),
       );
   }
   private analyze(
     g: Go,
-    compare = false,
-    showEstimate = false,
-    recordText?: string,
-    demonstrate = false,
-    pointsOnly = false,
+    {
+      compare,
+      showEstimate,
+      recordText,
+      demonstrate,
+      pointsOnly = false,
+      deep,
+      automatic,
+    }: {
+      compare?: boolean;
+      showEstimate?: boolean;
+      recordText?: string;
+      demonstrate?: boolean;
+      pointsOnly?: boolean;
+      deep?: boolean;
+      automatic?: boolean;
+    } = {},
   ) {
+    if (document.hidden) return;
     if (g.ended) return this.report();
     if (this.busy) return this.note("等小弈落子后，再看下一手。");
     if (showEstimate && !this.ctx.features().win)
       return this.note("胜率目差已关闭。点引擎状态可以开启。");
     if (
+      !automatic &&
       !pointsOnly &&
       !recordText &&
       !showEstimate &&
       !this.ctx.features().hints
     )
       return this.note("落子提示已关闭。点引擎状态可以开启。");
-    if (!recordText && !pointsOnly)
+    if (!automatic && !recordText && !pointsOnly)
       this.note(
         "正在为" + side(g.turn) + "棋找下一手，首次使用需加载本机模型…",
         "本机分析",
       );
-    const profile = this.ctx.profile();
+    const role = pointsOnly ? "points" : deep || compare ? "deep" : "lesson";
+    const profile = this.ctx.plan()[role];
     const played = compare
       ? this.game.history[g.history.length].move
       : undefined;
-    engineStatus.start();
+    const label = { points: "推荐点", deep: "深入分析", lesson: "小弈讲解" }[
+      role
+    ];
+    engineStatus.start(profile, label);
     this.pointsOnly = pointsOnly;
     const fallback = (reason = "引擎响应超时") => {
+      if (automatic) {
+        this.interrupt();
+        engineStatus.fail(reason, "本机讲解");
+        return;
+      }
       if (pointsOnly) {
         this.suspendPoints();
         engineStatus.fail(reason, "推荐失败");
@@ -912,8 +1021,164 @@ export class CoachPanel {
         "暂时无法分析。可以先点「谁有危险」数气，或切换到启蒙模式再试。",
       );
     };
+    const key = analysisKey(g, this.ctx.komi(), profile, played);
+    const renderResult = (data: Advice) => {
+      if (!compare && (pointsOnly || covers(profile, this.ctx.plan().points))) {
+        this.points = data.suggestion ??
+          recommendation(data.move) ?? { moves: [], ratings: [] };
+        this.updatePoints();
+      }
+      if (automatic) {
+        this.teaching = data;
+        if (!this.playback && !this.panel.hidden && !this.trial) {
+          this.engine = engineLabel(data.engine, profile.level);
+          this.question();
+          this.updatePoints();
+        }
+        return;
+      }
+      if (pointsOnly) {
+        this.boardAdvice = data;
+        const previous = this.currentReply();
+        if (
+          this.bot &&
+          !this.panel.hidden &&
+          this.selected < 0 &&
+          this.game.history.length
+        ) {
+          if (
+            !this.teaching &&
+            (!previous || !covers(previous.profile, this.ctx.plan().lesson)) &&
+            covers(profile, this.ctx.plan().lesson) &&
+            !this.playback &&
+            !this.trial
+          ) {
+            this.teaching = data;
+            this.engine = engineLabel(data.engine, profile.level);
+            this.question();
+          } else this.scheduleLesson();
+        }
+        if (
+          !this.panel.hidden &&
+          !this.trial &&
+          !this.ctx.record() &&
+          !this.bot &&
+          this.selected < 0
+        )
+          this.offerAnalysis(data);
+        return;
+      }
+      const render = () => {
+        const { hints, win: showWin } = this.ctx.features();
+        const { move, reply, engine, lead, win } = data;
+        const name = engineLabel(engine, profile.level);
+        const area = this.area(g, data);
+        const outlook = this.estimate(g, data);
+        const title =
+          (recordText
+            ? [recordText, area.trim(), outlook.trim()]
+                .filter(Boolean)
+                .join(" ") + "\n小弈建议 · "
+            : area) +
+          side(g.turn) +
+          (move === null ? "棋可考虑" : "棋可试 " + coord(move, g.n) + "。");
+        const actual = played == null ? "停一手" : coord(played, g.n);
+        const diff = showWin ? data.difference : undefined;
+        const context = !compare
+          ? ""
+          : move === played
+            ? "实战和小弈选了同一手。"
+            : played === null
+              ? "实战停了一手。"
+              : "实战下在" + actual + "。";
+        const estimate =
+          diff === undefined
+            ? ""
+            : Math.abs(diff) < 1
+              ? "两种下法的估计目差不到 1 目。"
+              : "模型粗估，这手比实战" +
+                (diff > 0 ? "多" : "少") +
+                "约 " +
+                Math.abs(diff).toFixed(1) +
+                " 目。";
+        const text = hints
+          ? context +
+            title +
+            (recordText && this.ctx.shortLesson() && move !== null
+              ? ""
+              : explain(g, move)) +
+            estimate
+          : (recordText ?? commentary(g, g.history.length - 1)) +
+            area +
+            outlook;
+        const suggestion = hints
+          ? recommendation(move, data.suggestion)
+          : undefined;
+        const next = recordText && this.advance;
+        if (compare) this.demo(g, [], text, name, 0, suggestion);
+        else this.note(text, name, suggestion);
+        if (!compare) this.offerAnalysis(data);
+        if (recordText) {
+          this.plainRecord =
+            recordText ===
+            (this.ctx.shortLesson() ? pairCommentary(g) : recordCommentary(g));
+          this.recordActions();
+        }
+        if (next) this.playRecord(next);
+        if (demonstrate && suggestion) this.read(false);
+        if (hints && move !== null) {
+          if (!compare && !recordText) this.pin(move);
+          this.action(recordText ? "推演建议" : "分步推演", () =>
+            this.demo(
+              g,
+              reply === undefined ? [move] : [move, reply],
+              text,
+              name,
+              1,
+            ),
+          );
+        }
+        if (hints && showWin && win !== undefined && lead !== undefined) {
+          const estimatePosition = () => {
+            this.cues.show({
+              text:
+                text +
+                "\n" +
+                side(g.turn) +
+                "棋胜率约 " +
+                Math.round(win * 100) +
+                "%，预计" +
+                (lead >= 0 ? "领先" : "落后") +
+                Math.abs(lead).toFixed(1) +
+                " 目（贴 " +
+                this.ctx.komi() +
+                "）。仅供参考，盘面明暗表示影响力。",
+              game: g,
+              suggestion,
+            });
+          };
+          if (showEstimate) estimatePosition();
+          else if (!recordText) this.action("形势估计", estimatePosition);
+        } else if (showEstimate && showWin && !outlook)
+          this.cues.show({
+            text: text + "当前引擎不估算胜率，请在设置中选择 KataGo。",
+            game: g,
+            suggestion,
+          });
+        if (!compare) this.repaintAnalysis = render;
+      };
+      render();
+      if (!compare && !this.points) this.updatePoints();
+    };
+    const hit = this.cache.get(key);
+    if (hit) {
+      this.pointsOnly = false;
+      engineStatus.done(hit, profile, label, true);
+      renderResult(hit);
+      return;
+    }
     try {
-      const w = (this.pending = this.ctx.worker());
+      const w = (this.pending = this.ctx.worker(profile.level));
       this.alarm = setTimeout(
         fallback,
         profile.level === "b20"
@@ -929,131 +1194,14 @@ export class CoachPanel {
         if (this.pending !== w) return;
         reportEngineError(data.error || data.warning, profile.level);
         if (data.error) return fallback(data.error);
-        engineStatus.done(data);
+        engineStatus.done(data, profile, label);
         this.pending = undefined;
         this.pointsOnly = false;
         clearTimeout(this.alarm);
         if (data.warning && data.engine === "rave") w.terminate();
         else this.ctx.release(w);
-        if (!compare) {
-          this.points = data.suggestion ??
-            recommendation(data.move) ?? { moves: [], ratings: [] };
-          this.updatePoints();
-        }
-        if (pointsOnly) {
-          this.boardAdvice = data;
-          if (
-            !this.panel.hidden &&
-            !this.trial &&
-            !this.ctx.record() &&
-            !this.bot &&
-            this.selected < 0
-          )
-            this.offerAnalysis(data);
-          return;
-        }
-        const render = () => {
-          const { hints, win: showWin } = this.ctx.features();
-          const { move, reply, engine, lead, win } = data;
-          const name = engineLabel(engine, profile.level);
-          const area = this.area(g, data);
-          const outlook = this.estimate(g, data);
-          const title =
-            (recordText
-              ? [recordText, area.trim(), outlook.trim()]
-                  .filter(Boolean)
-                  .join(" ") + "\n小弈建议 · "
-              : area) +
-            side(g.turn) +
-            (move === null ? "棋可考虑" : "棋可试 " + coord(move, g.n) + "。");
-          const actual = played == null ? "停一手" : coord(played, g.n);
-          const diff = showWin ? data.difference : undefined;
-          const context = !compare
-            ? ""
-            : move === played
-              ? "实战和小弈选了同一手。"
-              : played === null
-                ? "实战停了一手。"
-                : "实战下在" + actual + "。";
-          const estimate =
-            diff === undefined
-              ? ""
-              : Math.abs(diff) < 1
-                ? "两种下法的估计目差不到 1 目。"
-                : "模型粗估，这手比实战" +
-                  (diff > 0 ? "多" : "少") +
-                  "约 " +
-                  Math.abs(diff).toFixed(1) +
-                  " 目。";
-          const text = hints
-            ? context +
-              title +
-              (recordText && this.ctx.shortLesson() && move !== null
-                ? ""
-                : explain(g, move)) +
-              estimate
-            : (recordText ?? commentary(g, g.history.length - 1)) +
-              area +
-              outlook;
-          const suggestion = hints
-            ? recommendation(move, data.suggestion)
-            : undefined;
-          const next = recordText && this.advance;
-          if (compare) this.demo(g, [], text, name, 0, suggestion);
-          else this.note(text, name, suggestion);
-          if (!compare) this.offerAnalysis(data);
-          if (recordText) {
-            this.plainRecord =
-              recordText ===
-              (this.ctx.shortLesson()
-                ? pairCommentary(g)
-                : recordCommentary(g));
-            this.recordActions();
-          }
-          if (next) this.playRecord(next);
-          if (demonstrate && suggestion) this.read(false);
-          if (hints && move !== null) {
-            if (!compare && !recordText) this.pin(move);
-            this.action(recordText ? "推演建议" : "分步推演", () =>
-              this.demo(
-                g,
-                reply === undefined ? [move] : [move, reply],
-                text,
-                name,
-                1,
-              ),
-            );
-          }
-          if (hints && showWin && win !== undefined && lead !== undefined) {
-            const estimatePosition = () => {
-              this.cues.show({
-                text:
-                  text +
-                  "\n" +
-                  side(g.turn) +
-                  "棋胜率约 " +
-                  Math.round(win * 100) +
-                  "%，预计" +
-                  (lead >= 0 ? "领先" : "落后") +
-                  Math.abs(lead).toFixed(1) +
-                  " 目（贴 " +
-                  this.ctx.komi() +
-                  "）。仅供参考，盘面明暗表示影响力。",
-                game: g,
-                suggestion,
-              });
-            };
-            if (showEstimate) estimatePosition();
-            else if (!recordText) this.action("形势估计", estimatePosition);
-          } else if (showEstimate && showWin && !outlook)
-            this.cues.show({
-              text: text + "当前引擎不估算胜率，请在设置中选择 KataGo。",
-              game: g,
-              suggestion,
-            });
-          if (!compare) this.repaintAnalysis = render;
-        };
-        render();
+        this.cache.put(key, data);
+        renderResult(data);
       };
       w.postMessage({
         id: 0,
@@ -1111,7 +1259,7 @@ export class CoachPanel {
     if (step > 0)
       this.action("退一步", () => this.demo(start, line, text, name, step - 1));
     if (name === "实战回看" && this.ctx.features().hints)
-      this.action("对比小弈下法", () => this.analyze(start, true));
+      this.action("对比小弈下法", () => this.analyze(start, { compare: true }));
     this.action("回到原局", () => this.defaultNote());
   }
   private replay(i: number) {
@@ -1211,7 +1359,7 @@ export class CoachPanel {
     if (/复盘|错/.test(q)) return this.report();
     if (/上一步|上一手|刚才|上手/.test(q)) return this.last();
     if (/推荐|下哪|怎么下|下一手|形势|胜率|领先|谁赢/.test(q))
-      return this.analyze(g, false, /形势|胜率|领先|谁赢/.test(q));
+      return this.analyze(g, { showEstimate: /形势|胜率|领先|谁赢/.test(q) });
     if (/气/.test(q) && this.selected >= 0 && g.board[this.selected])
       return this.note(countLiberties(g, this.selected));
     if (/连|断/.test(q))

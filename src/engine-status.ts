@@ -14,6 +14,7 @@ type Result = {
   state: string;
   detail: string;
   tone: string;
+  requested?: Level;
   stats?: ReturnType<typeof metrics>;
 };
 
@@ -131,7 +132,7 @@ export class EngineStatus {
     });
     this.details.textContent = [
       this.scope + " · 第 " + this.turn + " 手",
-      "设置为 " + name(this.profile.level),
+      "设置为 " + name(result.requested ?? this.profile.level),
       result.detail,
     ].join("\n");
   }
@@ -150,13 +151,14 @@ export class EngineStatus {
     );
   }
 
-  start() {
+  start(profile = this.profile, role = "") {
     this.pending = true;
     this.show({
-      label: name(this.profile.level),
+      requested: profile.level,
+      label: name(profile.level),
       state: "计算中",
       tone: "pending",
-      detail: "正在准备引擎或计算，尚未确认本次使用的后端。",
+      detail: role + " 正在准备引擎或计算，尚未确认本次使用的后端。",
     });
   }
 
@@ -166,7 +168,7 @@ export class EngineStatus {
     this.idle();
   }
 
-  done(data: Advice) {
+  done(data: Advice, profile = this.profile, role = "陪练", cached = false) {
     this.pending = false;
     const stats = metrics(data, this.turn);
     if (stats && !this.recorded.has(data)) {
@@ -176,7 +178,14 @@ export class EngineStatus {
         [stats, ...(this.logs.get(this.scope) ?? [])].slice(0, 12),
       );
     }
-    this.last = { ...engineResult(this.profile.level, data), stats };
+    const result = engineResult(profile.level, data);
+    if (stats) stats.title += " · " + role;
+    this.last = {
+      ...result,
+      requested: profile.level,
+      detail: role + (cached ? " · 复用本局面结果" : "") + "\n" + result.detail,
+      stats,
+    };
     this.show(this.last);
   }
 

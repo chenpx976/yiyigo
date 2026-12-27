@@ -1,3 +1,4 @@
+import { EnginePool } from "./ai-plan";
 import { confirmAction } from "./confirm-action";
 import { engineStatus } from "./engine-status";
 import {recordStops} from "./record-stops";
@@ -66,23 +67,13 @@ const teacher = new Teacher((g,pin,animate,quiet)=>{
   marks.sync(g);
   board.render(g,pin,animate,!quiet,quiet);
 }, exitCourse, ping);
-let idleWorker:Worker|null=null;
+const pool=new EnginePool(createWorker);
 let botTimer:ReturnType<typeof setTimeout>|undefined;
 function createWorker(){
   return new Worker(new URL("./bot.worker.ts", import.meta.url), {type:"module"});
 }
-function takeWorker(){
-  const w=idleWorker??createWorker();
-  idleWorker=null;
-  return w;
-}
-function releaseWorker(w:Worker){
-  w.onmessage=w.onerror=null;
-  idleWorker?.terminate();
-  idleWorker=w;
-}
 const shortLesson=()=>review ? pairOnly.review : pairOnly.play;
-const {profiles,features,pairOnly,prepare}=setupPreferences({
+const {profiles,plans,features,pairOnly,prepare}=setupPreferences({
   current:()=>({n:game.n,opponent,scope:review?"review":"play"}),
   start:newGame,
   rangeChanged:()=>{
@@ -90,12 +81,13 @@ const {profiles,features,pairOnly,prepare}=setupPreferences({
     coach.refreshRange();
   },
   refreshFeatures:key=>coach.refreshFeatures(key),
-  changed:scope=>{
+  changed:(scope,botChanged)=>{
     if(teacher.active || lessonReturn || scope !== (review?"review":"play"))return;
+    if(worker && !botChanged)return;
     update();
-    if(!review) scheduleBot();
+    if(!review && botChanged) scheduleBot();
   },
-  download:setupEngineDownload(createWorker, releaseWorker),
+  download:setupEngineDownload(pool.take,pool.release),
 });
 const mode=get<HTMLSelectElement>("playback-mode");
 let speed=1;
@@ -113,15 +105,19 @@ const coach=new CoachPanel({
   practice:(id,step)=>enterCourse(()=>teacher.open(id,step)),
   shortLesson,
   features:()=>review ? features.review : features.play,
-  profile:()=>review ? profiles.review : profiles.play,
+  profile:()=>profiles.play,
+  plan:()=>review?plans.review:plans.play,
   record:()=>review && !lessonReturn && kifu ? {moves:kifu.moves, cursor, intro:recordIntro, playing:!!auto} : undefined,
-  worker:takeWorker, release:releaseWorker,
+  worker:pool.take, release:pool.release,
   komi:()=>{
     const km=Number(kifu?.root.KM?.[0]);
     return review&&Number.isFinite(km)?km:7.5;
   }
 });
 const preview = setupMovePreview({
+  worker:pool.take,release:pool.release,
+  interrupt:()=>coach.interrupt(),
+  resume:()=>coach.updatePoints(),
   game:()=>game,
   render:(position,point)=>board.render(position,point,false,position===game),
   score:point=>coach.candidateScore(point),
@@ -388,7 +384,7 @@ function move(i: number | null,engine?:string,reply?:Recommendation,analysis?:Ad
 }
 function scheduleBot() {
   cancelBot();
-  if (review || game.ended || opponent !== "bot" || game.turn !== 2)
+  if (document.hidden || review || game.ended || opponent !== "bot" || game.turn !== 2)
     return;
   const id = requestId;
   function failBot(message: string) {
@@ -402,7 +398,7 @@ function scheduleBot() {
   }
   try {
     engineStatus.start();
-    worker = takeWorker();
+    worker = pool.take(profiles.play.level);
     botTimer=setTimeout(()=>failBot("陪练响应超时，已切换双人，可继续落子。"),profiles.play.level==="b20"?130000:profiles.play.level==="b15"?70000:30000);
   } catch {
     failBot("浏览器未能启动陪练，已切换双人。");
@@ -423,7 +419,7 @@ function scheduleBot() {
       return;
     }
     if(event.data.warning && event.data.engine==="rave") worker!.terminate();
-    else releaseWorker(worker!);
+    else pool.release(worker!);
     worker=null;
     cancelBot();
     move(event.data.move,engineLabel(event.data.engine,profiles.play.level),event.data.response,event.data);
@@ -692,7 +688,18 @@ get("auto").onclick=()=>{
     startReplay();
   }else playLesson(mode.value==="quiz"?(cursor===kifu.moves.length?1:cursor+1):cursor||1);
 };
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&review)stop()});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){
+    if(review)stop();
+    preview.cancel();
+    cancelBot();
+    coach.interrupt();
+    pool.clear();
+  }else if(!teacher.active){
+    coach.resumeAnalysis();
+    if(!review)scheduleBot();
+  }
+});
 document.addEventListener('keydown', event => {
   if (coach.trial || teacher.active || !review || lessonReturn || !kifu || event.defaultPrevented || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector('dialog[open]')) return;
@@ -778,7 +785,7 @@ if (import.meta.hot)
     recordLoader.cancel();
     stop();
     teacher.close();
-    coach.close();idleWorker?.terminate();
+    coach.close();pool.clear();
     board.destroy();
     stoneSound.destroy();
   });

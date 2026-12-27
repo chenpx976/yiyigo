@@ -122,6 +122,12 @@
  <div class="pref-head"><h2 id="assist-title">AI 辅助</h2><button data-close>完成</button></div>
  <section id="play-assists">
   <label>阻止恶手<input type="checkbox" id="guard-move"><small>可能被提或忘记救棋时提醒。再点同一处才落子。</small></label>
+  <fieldset id="guard-options" hidden><legend>提醒强度</legend>
+   <label>基础 · 只查吃子和救棋<input type="radio" name="guard" value="basic" checked></label>
+   <label>智能 · b6 快速检查，约损失 8 目起提醒<input type="radio" name="guard" value="smart"></label>
+   <label>严格 · b10 复核，约损失 4 目起提醒<input type="radio" name="guard" value="strict"></label>
+   <p>目差是估算。模型超时或不可用时只做基础检查。</p>
+  </fieldset>
   <label>先试后下<input type="checkbox" id="try-first"><small>点空点看结果，确认后落子，随时可换点。</small></label>
  </section>
  <h3 id="assist-scope">小弈讲解</h3>
@@ -139,6 +145,14 @@
   <button data-section="general" aria-pressed="false">通用</button>
  </div>
  <div id="ai-settings">
+  <fieldset id="engine-options"><div id="ai-plan"></div><p id="role-summary"></p><div id="profile-options"></div></fieldset>
+  <section id="engine-files" aria-label="引擎下载">
+   <button id="engine-download" type="button">下载引擎</button>
+   <progress id="engine-progress" max="100" hidden aria-label="引擎下载进度"></progress>
+   <div id="engine-state" role="status" class="fine"></div>
+   <div id="engine-error" role="alert"></div>
+ </section>
+  <p class="pref-hint">优先使用 WebGPU，无法启用时切换到 WASM。首次使用自动下载，两个模式共用已下载的模型。加载失败时，小弈会尝试更轻的引擎。</p>
   <fieldset class="radio-grid two" id="placement"><legend>落子方式</legend>
    <label><input type="radio" name="placement" value="direct"><strong>直接落子</strong><small>点空点立即落子</small></label>
    <label><input type="radio" name="placement" value="preview"><strong>预览后落子</strong><small>新手推荐 · 可换点再确认</small></label>
@@ -150,14 +164,6 @@
    <label><input type="radio" name="lesson-range" value="pair">最近双方各一手</label>
    <label><input type="radio" name="lesson-range" value="context">多手回顾</label>
   </fieldset>
-  <fieldset id="engine-options"><div id="profile-options"></div></fieldset>
-  <section id="engine-files" aria-label="引擎下载">
-   <button id="engine-download" type="button">下载引擎</button>
-   <progress id="engine-progress" max="100" hidden aria-label="引擎下载进度"></progress>
-   <div id="engine-state" role="status" class="fine"></div>
-   <div id="engine-error" role="alert"></div>
- </section>
-  <p class="pref-hint">优先使用 WebGPU，无法启用时切换到 WASM。首次使用自动下载，两个模式共用已下载的模型。加载失败时，小弈会尝试更轻的引擎。</p>
  </div>
  <div id="general-settings" hidden>
   <fieldset class="radio-grid depth" id="board-layout"><legend>对局与名局布局</legend>

@@ -283,3 +283,9 @@ dialog.preferences {
  .feature-options input {width:14px;height:14px}
 }
 #setting-features:not(:has([data-feature=points]:checked)) + .points-help {display:none}
+#ai-plan .depth {grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0 6px}
+#ai-plan .depth:has(label:nth-of-type(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+#ai-plan label {font-size:clamp(12px,3.4vw,14px);padding-inline:0;min-height:44px}
+#role-summary {color:var(--gold);font-size:12px}
+#guard-options {margin:10px 0;background:#071e1866;padding:10px;border-radius:12px}
+#guard-options label {font-size:13px;min-height:44px;align-items:center}

@@ -1,3 +1,5 @@
+import { checkMove, type Check } from "./move-check";
+import type { Level } from "./kata";
 import { immediateRisk, moveTerm } from "./move-guidance";
 import { analyzeMove, type Go } from "./engine";
 import { coord, restorePosition } from "./position";
@@ -9,6 +11,10 @@ const el = (id: string) => document.getElementById(id)!;
 // Only confirmation enters the game's normal play path. The comparison board
 // is disposable and never becomes the base for another tap.
 export function setupMovePreview(ctx: {
+  worker: (level: Level) => Worker;
+  release: (worker: Worker) => void;
+  interrupt: () => void;
+  resume: () => void;
   game: () => Go;
   render: (game: Go, selected: number) => void;
   confirm: (point: number) => void;
@@ -21,10 +27,29 @@ export function setupMovePreview(ctx: {
   const radios =
     document.querySelectorAll<HTMLInputElement>('[name="placement"]');
   const guard = el("guard-move") as HTMLInputElement;
+  const options = el("guard-options");
+  let intensity: "basic" | Check = "basic";
+  let stopCheck: (() => void) | undefined;
   try {
+    const saved = localStorage.getItem("yiyigo-check");
+    if (saved === "smart" || saved === "strict") intensity = saved;
     guard.checked = localStorage.getItem("yiyigo-guard") === "on";
   } catch {}
+  options.hidden = !guard.checked;
+  for (const input of options.querySelectorAll("input")) {
+    input.checked = input.value === intensity;
+    input.onchange = () => {
+      cancel();
+      intensity = input.value as "basic" | Check;
+      try {
+        localStorage.setItem("yiyigo-check", intensity);
+      } catch {
+        el("pref-warning").hidden = false;
+      }
+    };
+  }
   guard.onchange = () => {
+    options.hidden = !guard.checked;
     cancel();
     try {
       localStorage.setItem("yiyigo-guard", guard.checked ? "on" : "off");
@@ -44,6 +69,8 @@ export function setupMovePreview(ctx: {
     | { game: Go; point: number; after: Go; hit: HTMLElement }
     | undefined;
   function reset() {
+    stopCheck?.();
+    stopCheck = undefined;
     if (!pending) return;
     board
       .querySelector("[data-capture-reply]")
@@ -58,6 +85,7 @@ export function setupMovePreview(ctx: {
     if (!pending) return;
     reset();
     ctx.render(ctx.game(), -1);
+    ctx.resume();
   }
   function setMode(value: boolean) {
     cancel();
@@ -83,6 +111,7 @@ export function setupMovePreview(ctx: {
     radio.onchange = () => change(radio.value === "preview");
   el("cancel-move").onclick = cancel;
   function commit() {
+    if (stopCheck) return;
     if (!pending || pending.game !== ctx.game()) return cancel();
     const { point } = pending;
     cancel();
@@ -112,6 +141,7 @@ export function setupMovePreview(ctx: {
       cancel();
   });
   function select(point: number) {
+    if (stopCheck && pending?.point === point) return true;
     if (
       pending &&
       pending.point === point &&
@@ -133,7 +163,9 @@ export function setupMovePreview(ctx: {
     const risk = guard.checked
       ? immediateRisk(game, point, after, analysis)
       : undefined;
-    const block = guard.checked && !!risk;
+    const check =
+      guard.checked && !risk && intensity !== "basic" ? intensity : undefined;
+    const block = !!risk || !!check;
     if (!enabled && !block) return false;
     el("confirm-move").hidden = block;
     compare.hidden = block;
@@ -172,6 +204,31 @@ export function setupMovePreview(ctx: {
       : el("coach");
     if (panel.parentElement !== host) host.append(panel);
     panel.hidden = false;
+    ctx.interrupt();
+    if (check) {
+      panel.dataset.warning = "";
+      const warning = el("preview-warning");
+      warning.textContent =
+        (check === "smart" ? "b6" : "b10") + " 正在估算目差，可点别处换点。";
+      const token = pending;
+      stopCheck = checkMove(ctx, check, game, point, (message) => {
+        stopCheck = undefined;
+        if (token !== pending || game !== ctx.game() || document.hidden)
+          return cancel();
+        if (message) {
+          warning.textContent =
+            message + "仍想下，请再点一次 " + coord(point, game.n) + "。";
+          return;
+        }
+        delete panel.dataset.warning;
+        if (message === null) {
+          warning.textContent = "模型未及时完成，仅通过基础检查。";
+        } else if (!enabled) return commit();
+        else warning.hidden = true;
+        el("confirm-move").hidden = false;
+        compare.hidden = false;
+      });
+    }
     return true;
   }
   return {

@@ -125,7 +125,7 @@ function verify(worker: Worker, model: string) {
 }
 
 export function setupEngineDownload(
-  take: () => Worker,
+  take: (model: Level) => Worker,
   release: (worker: Worker) => void,
 ) {
   const cacheKey = "yiyigo:" + base.href + ":engine-v1";
@@ -188,7 +188,7 @@ export function setupEngineDownload(
         throw Error("浏览器不支持离线保存，请使用 HTTPS 并允许网站存储");
       await download(await caches.open(cacheKey), model, retry);
       state.textContent = "下载完成，正在验证 KataGo " + model + "…";
-      worker = take();
+      worker = take(model);
       const backend = await verify(worker, model);
       release(worker);
       error.textContent = "";

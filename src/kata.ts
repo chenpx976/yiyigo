@@ -62,6 +62,7 @@ export interface Advice {
   loss?: number;
   lead?: number;
   difference?: number;
+  bestLead?: number;
 }
 
 // Local ladder features only. Each defence can extend or capture an adjacent
@@ -383,6 +384,7 @@ export async function search(
     batchSize,
     territory,
     difference,
+    bestLead: choice.lead,
     move: choice.point,
     suggestion: recommendation(edges),
     response: choice.children && recommendation(choice.children),

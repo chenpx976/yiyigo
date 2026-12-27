@@ -152,7 +152,7 @@ test(
     );
     await p.screenshot({ path: "artifacts/coach-response.png" });
     await p.getByText("深入分析", { exact: true }).click();
-    await p.waitForSelector("#coach-engine:text('KataGo b6')");
+    await p.waitForSelector("#coach-engine:text('KataGo b10')");
     await p.getByText("分步推演", { exact: true }).click();
     await p.waitForSelector('#board[data-stone-count="7"]');
     await p.getByText("看对方应手", { exact: true }).click();
@@ -164,7 +164,7 @@ test(
     await p.waitForSelector('#board[data-stone-count="6"]');
     await p.click("#ask-coach");
     await p.getByText("深入分析", { exact: true }).click();
-    await p.waitForSelector("#coach-engine:text('KataGo b6')");
+    await p.waitForSelector("#coach-engine:text('KataGo b10')");
     await p.click("#move-mode");
     await play(49);
     assert.equal(await save(), saved);
@@ -184,7 +184,7 @@ test(
     await p.click("#pass");
     await p.getByText(/第 7 手 · 下一手被提/).click();
     await p.getByText("对比小弈下法", { exact: true }).click();
-    await p.waitForSelector("#coach-engine:text('KataGo b6')");
+    await p.waitForSelector("#coach-engine:text('KataGo b10')");
     await p.setViewportSize({ width: 1366, height: 900 });
     await p.screenshot({ path: "artifacts/coach-review.png", fullPage: true });
     await p.locator("#coach").getByText("回到原局", { exact: true }).click();

@@ -1,5 +1,6 @@
 import type { Depth, Level } from "./kata";
 import "./preferences.css";
+import { presets, same, type Role, type Plan } from "./ai-plan";
 
 export type Profile = { level: Level; depth: Depth };
 export type Scope = "play" | "review";
@@ -68,8 +69,13 @@ const checked = (root: HTMLElement, name: string) =>
   root.querySelector<HTMLInputElement>('input[name="' + name + '"]:checked')!
     .value;
 
-function profileOptions(root: HTMLElement, profile: Profile, prefix: string) {
-  root.innerHTML = `<fieldset class="radio-grid two"><legend>${prefix === "review" ? "分析引擎" : "小弈棋力"}</legend>
+function profileOptions(
+  root: HTMLElement,
+  profile: Profile,
+  prefix: string,
+  title = "陪练棋力",
+) {
+  root.innerHTML = `<fieldset class="radio-grid two"><legend>${title}</legend>
     ${Object.entries(levels)
       .map(
         ([value, [title, detail]]) =>
@@ -96,12 +102,106 @@ function readProfile(root: HTMLElement, prefix: string): Profile {
 export function setupPreferences(ctx: {
   current: () => { n: number; opponent: Opponent; scope: Scope };
   start: (size: number, opponent: Opponent) => Promise<boolean>;
-  changed: (scope: Scope) => void;
+  changed: (scope: Scope, opponent?: boolean) => void;
   rangeChanged: () => void;
   refreshFeatures: (key: keyof Features) => void;
   download: (model: Level) => void;
 }) {
   const profiles = { play: loadProfile("play"), review: loadProfile("review") };
+  function loadPlan(scope: Scope): Plan {
+    const base = scope === "play" ? presets.smooth : presets.balanced;
+    const plan: Plan = {
+      ...base,
+      lesson: scope === "review" ? profiles.review : base.lesson,
+    };
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem("yiyigo-plan-" + scope) ?? "{}",
+      );
+      for (const key of Object.keys(plan) as Role[]) {
+        const p = saved?.[key];
+        if (
+          p &&
+          typeof p.level === "string" &&
+          Object.hasOwn(levels, p.level) &&
+          typeof p.depth === "string" &&
+          Object.hasOwn(depths, p.depth)
+        )
+          plan[key] = p;
+      }
+    } catch {}
+    return plan;
+  }
+  const plans = { play: loadPlan("play"), review: loadPlan("review") };
+  const editing = { play: false, review: false };
+  const roles = {
+    bot: "陪练",
+    points: "推荐点",
+    lesson: "讲解",
+    deep: "深入分析",
+  };
+  let role: keyof typeof roles = "bot";
+  function savePlan() {
+    if (scope === "review") save(scope, plans.review.lesson);
+    try {
+      localStorage.setItem(
+        "yiyigo-plan-" + scope,
+        JSON.stringify(plans[scope]),
+      );
+    } catch {
+      el("pref-warning").hidden = false;
+    }
+  }
+  function renderPlan() {
+    const plan = plans[scope];
+    const current = editing[scope]
+      ? "custom"
+      : (Object.entries(presets).find(([, p]) =>
+          (Object.keys(plan) as Role[]).every((k) => same(plan[k], p[k])),
+        )?.[0] ?? "custom");
+    const options = (
+      name: string,
+      items: Record<string, string>,
+      selected: string,
+    ) =>
+      Object.entries(items)
+        .map(
+          ([key, label]) =>
+            `<label><input type="radio" name="${name}" value="${key}" ${selected === key ? "checked" : ""}>${label}</label>`,
+        )
+        .join("");
+    el("ai-plan").innerHTML =
+      `<fieldset class="radio-grid depth"><legend>学习方案 · 不改变陪练棋力</legend>${options("preset", { smooth: "流畅", balanced: "均衡", pro: "专业", custom: "自定义" }, current)}</fieldset>
+    <p>${({ smooth: "快速响应，适合长时间练习。", balanced: "兼顾速度与分析深度。", pro: "深入分析使用 b20，等待更久、耗电更多。", custom: "选择下方用途，分别调整模型和思考深度。" } as Record<string, string>)[current]}</p>
+    <fieldset class="radio-grid depth"><legend>按用途调整</legend>${options("role", scope === "play" ? roles : { points: roles.points, lesson: roles.lesson, deep: roles.deep }, role)}</fieldset>`;
+    const profile = role === "bot" ? profiles.play : plan[role];
+    el("role-summary").textContent = (Object.keys(plan) as Role[])
+      .map(
+        (k) =>
+          roles[k] +
+          " " +
+          (plan[k].level.startsWith("b")
+            ? plan[k].level
+            : levels[plan[k].level][0]),
+      )
+      .join("  ·  ");
+    profileOptions(settings, profile, scope, roles[role] + "引擎");
+    ctx.download(profile.level);
+  }
+  el("ai-plan").onchange = (e) => {
+    const input = e.target as HTMLInputElement;
+    if (input.name === "role") role = input.value as typeof role;
+    else {
+      editing[scope] = input.value === "custom";
+      if (input.value !== "custom") {
+        plans[scope] = { ...presets[input.value as keyof typeof presets] };
+        savePlan();
+        ctx.changed(scope);
+      }
+      role = "lesson";
+    }
+    renderPlan();
+  };
   const features = {
     play: readFeatures("play"),
     review: readFeatures("review"),
@@ -218,7 +318,7 @@ export function setupPreferences(ctx: {
     if (!(await ctx.start(Number(checked(form, "size")), opponent))) return;
     if (opponent === "bot") {
       save("play", profile);
-      ctx.changed("play");
+      ctx.changed("play", true);
     }
     (el("new-dialog") as HTMLDialogElement).close();
   };
@@ -238,10 +338,10 @@ export function setupPreferences(ctx: {
     featureOptions("setting-features", scope);
     el("scope-help").textContent =
       key === "play"
-        ? "用于自由对弈中的陪练和提示，修改后立即生效。"
+        ? "陪练决定对手强度。学习方案只调整小弈的辅助功能。"
         : "只用于名局和导入棋谱的分析。深入思考需要更长时间。";
-    profileOptions(settings, profiles[scope], scope);
-    ctx.download(profiles[scope].level);
+    role = scope === "play" ? "bot" : "lesson";
+    renderPlan();
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>(
     "#settings-tabs button",
@@ -249,9 +349,14 @@ export function setupPreferences(ctx: {
     b.onclick = () => section(b.dataset.section as Scope | "general");
   settings.onchange = () => {
     const profile = readProfile(settings, scope);
-    save(scope, profile);
-    ctx.download(profile.level);
-    ctx.changed(scope);
+    if (role === "bot") save("play", profile);
+    else {
+      editing[scope] = false;
+      plans[scope][role] = profile;
+      savePlan();
+    }
+    renderPlan();
+    ctx.changed(scope, role === "bot");
   };
 
   const mirrors = document.querySelectorAll<HTMLInputElement>(
@@ -290,5 +395,5 @@ export function setupPreferences(ctx: {
     }
     el(dialog).scrollTop = 0;
   }
-  return { profiles, features, pairOnly, prepare };
+  return { profiles, plans, features, pairOnly, prepare };
 }

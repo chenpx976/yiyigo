@@ -1,3 +1,4 @@
+import { analysisKey } from "./ai-plan";
 import { rave } from "./rave";
 import type { Estimate } from "./kata";
 import * as ort from "onnxruntime-web/webgpu";
@@ -148,6 +149,9 @@ async function evaluate(
   });
 }
 
+// Last searched position in this worker. The guard compares the two child
+// evaluations from the same network, even if the original search was deeper.
+let baseline: { key: string; move: number | null; lead: number } | undefined;
 async function recommend(
   game: Go,
   level: Level,
@@ -156,6 +160,7 @@ async function recommend(
   played?: number | null,
   depth?: Depth,
   bot = false,
+  guard = false,
 ): Promise<Advice> {
   let loadMs = 0;
   const measure = (
@@ -186,7 +191,7 @@ async function recommend(
     );
   };
   if (level === "local" || level === "rave") return local(false);
-  const models = networks[level];
+  const models = guard ? [level] : networks[level];
   const deadline =
     performance.now() +
     (level === "b20" ? 110000 : level === "b15" ? 55000 : 24000);
@@ -215,6 +220,24 @@ async function recommend(
             run,
           };
           const start = performance.now();
+          const key = bot
+            ? ""
+            : analysisKey(game, komi, { level: model, depth: "quick" });
+          if (guard && baseline?.key === key && played !== undefined) {
+            const { move, lead } = baseline;
+            if (move === played)
+              return { engine: model, move, difference: 0, backend };
+            const actual = restorePosition(game);
+            if (!actual.play(played) && !actual.ended) {
+              const [reply] = await run([actual]);
+              return {
+                engine: model,
+                move,
+                difference: lead + reply.lead,
+                backend,
+              };
+            }
+          }
           const result = await search(
             game,
             async (g) => (await run([g]))[0],
@@ -225,6 +248,8 @@ async function recommend(
             batch,
             bot,
           );
+          if (!bot && result.bestLead !== undefined)
+            baseline = { key, move: result.move, lead: result.bestLead };
           return {
             ...measure(result, start, reused),
             backend,
@@ -251,12 +276,14 @@ async function recommend(
       if (e instanceof CoreError) break;
     }
   }
+  if (guard) throw Error(errors.join("\n"));
   return { ...local(true), warning: errors.join("\n") };
 }
 
 interface Request {
   id: number;
   bot?: boolean;
+  guard?: boolean;
   position: PositionData;
   level?: Level;
   depth?: Depth;
@@ -275,6 +302,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       data.played,
       data.depth,
       data.bot,
+      data.guard,
     );
     self.postMessage({ id, ...advice });
   } catch (error) {
