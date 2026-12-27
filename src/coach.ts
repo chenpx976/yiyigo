@@ -277,6 +277,10 @@ export function explain(g: Go, i: number | null) {
     );
   const after = restorePosition(g);
   after.play(i);
+  return explainResult(g, i, a, after);
+}
+
+export function explainResult(g: Go, i: number, a: MoveAnalysis, after: Go) {
   let text = purpose(g, i, a, after);
   if (a.liberties === 1) {
     const p = [...after.group(i).liberties][0];

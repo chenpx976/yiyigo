@@ -57,7 +57,6 @@ function recommendation(
   return { moves: [point], ratings: [{ point, score: 100 }] };
 }
 interface Context {
-  play: (point: number) => void;
   refreshPlayer: () => void;
   speed: () => number;
   show: (game: Go, point: number) => void;
@@ -147,7 +146,6 @@ export class CoachPanel {
   }
   refreshFeatures(key: keyof Features) {
     if (key === "points") return this.updatePoints();
-    el("coach-hint").hidden = !this.ctx.features().hints;
     if (
       this.panel.hidden ||
       this.pending ||
@@ -253,8 +251,11 @@ export class CoachPanel {
   private busy = false;
   private disabled = false;
   trial = false;
-  private picking = false;
-  private trying = false;
+  candidateScore(point: number) {
+    return this.ctx.features().points
+      ? this.points?.ratings.find((rating) => rating.point === point)?.score
+      : undefined;
+  }
   private guess?: (point: number | null) => void;
   get guessing() {
     return !!this.guess;
@@ -455,15 +456,8 @@ export class CoachPanel {
       if (!this.game.board[i]) this.guess(i);
       return true;
     }
-    if (this.trying) {
-      this.tryPoint(i);
-      return true;
-    }
-    if (!this.picking) return false;
-    this.ask(coord(i, this.game.n));
-    return true;
+    return false;
   }
-
   constructor(private ctx: Context) {
     el("ask-coach").onclick = () =>
       this.panel.hidden ? this.open() : this.close();
@@ -478,16 +472,6 @@ export class CoachPanel {
       speechSynthesis.addEventListener("voiceschanged", refresh);
       el("coach-read").onclick = () => this.read(true);
     }
-    el("coach-point").onclick = () => {
-      if (this.game.ended) return this.report();
-      if (this.busy) return this.note("等小弈落子后再试。");
-      this.note("点一个空点预览这手棋，或点一块棋数气。这次点击不会落子。");
-      this.picking = true;
-      this.action("取消试下", () => this.last());
-    };
-    el("coach-hint").onclick = () => this.hint();
-    el("coach-last").onclick = () => this.last();
-    el("coach-danger").onclick = () => this.risks();
     el("coach-review").onclick = () => this.report();
     this.setupMobileReading();
     el("coach-ask").onclick = () => {
@@ -581,8 +565,6 @@ export class CoachPanel {
     this.plainRecord = false;
     this.analyzingRecord = false;
     this.stopSpeech(false);
-    this.picking = false;
-    this.trying = false;
     this.panel.removeAttribute("data-question");
     if (this.guess) {
       this.guess = undefined;
@@ -680,7 +662,6 @@ export class CoachPanel {
       replyForMove?.analysis,
     );
     this.disabled = disabled;
-    el("coach-hint").hidden = !this.ctx.features().hints;
     el("ask-coach").hidden = disabled;
     el("ask-coach").textContent = this.ctx.record() ? "AI 讲解" : "问小弈";
     if (disabled) this.close();
@@ -690,9 +671,14 @@ export class CoachPanel {
   private defaultNote() {
     if (this.ctx.record() && this.selected < 0) this.recordLesson();
     else if (this.game.ended) this.report();
-    else if (this.selected >= 0 && this.game.board[this.selected])
+    else if (this.selected >= 0 && this.game.board[this.selected]) {
       this.note(countLiberties(this.game, this.selected));
-    else if (this.bot && !this.busy && this.game.history.length)
+      this.action("回到讲解", () => {
+        this.selected = -1;
+        this.ctx.show(this.game, -1);
+        this.defaultNote();
+      });
+    } else if (this.bot && !this.busy && this.game.history.length)
       this.question();
     else this.last();
   }
@@ -734,7 +720,7 @@ export class CoachPanel {
         g.neighbors(last).some((i) => c.stones.has(i)),
     );
   }
-  private question(stage: "ask" | "try" | "hint" = "ask") {
+  private question() {
     const g = this.game,
       risk = this.freshRisk();
     const { context, plan } = turnLesson(
@@ -751,98 +737,25 @@ export class CoachPanel {
       : this.ctx.shortLesson() && plan.point !== undefined
         ? "可以试试 " + coord(plan.point, g.n) + "，" + plan.text
         : observation(g);
-    if (stage === "ask") {
-      const analysis = this.currentReply()?.analysis;
-      this.note(
-        (this.ctx.shortLesson() ? pairCommentary(g) : context) +
-          this.area(g, analysis) +
-          this.estimate(g, analysis) +
-          (this.ctx.features().hints ? "\n" + prompt : ""),
-        this.engine,
-        undefined,
-        true,
-      );
-      this.offerAnalysis(analysis);
-    } else if (stage === "try") {
-      this.note(
-        prompt + "\n点一个空点试走，确认后才落子。",
-        "试走 · 不计入棋局",
-      );
-      this.trying = true;
-    } else {
-      const hint =
-        plan.point == null
-          ? "先看还没占的角，再找能接应同伴的空点。"
-          : analyzeMove(g, plan.point).connected > 1
-            ? "看看哪两块黑棋之间只隔一个空点。占住它，就能让两块棋共用气。"
-            : g.neighbors(plan.point).some((i) => g.board[i] === 2)
-              ? "先找白棋旁边的空点。试着占住其中一个，看看白棋还能往哪里走。"
-              : "把棋盘分成四块，先看" +
-                (plan.point % g.n < g.n / 2 ? "左" : "右") +
-                (Math.floor(plan.point / g.n) < g.n / 2 ? "上" : "下") +
-                "这一带，找个既有空间、又能接应同伴的点。";
-      this.note(
-        risk
-          ? countLiberties(g, risk.anchor) +
-              (own
-                ? "看看往外长能增加几口气，也可以找找能反提的白子。"
-                : "如果占住最后一口气，会提掉几颗白子？")
-          : hint,
-        "提示",
-      );
-      if (risk) this.pin(risk.anchor);
-    }
-    this.panel.dataset.question = stage;
-    if (stage === "try") this.action("取消试走", () => this.question());
-    else this.action("我来试试", () => this.question("try"));
-    if (!this.ctx.features().hints) return;
-    if (stage === "hint") this.action("看推荐点", () => this.analyze(g));
-    else this.action("给点提示", () => this.question("hint"));
-    this.action("看演示", () => {
+    const analysis = this.currentReply()?.analysis;
+    const hints = this.ctx.features().hints;
+    this.note(
+      (this.ctx.shortLesson() ? pairCommentary(g) : context) +
+        this.area(g, analysis) +
+        this.estimate(g, analysis) +
+        (hints ? "\n" + prompt : ""),
+      this.engine,
+      undefined,
+      true,
+    );
+    this.offerAnalysis(analysis);
+    if (!hints) return;
+    this.panel.dataset.question = "ask";
+    this.action("变化演示", () => {
       this.last();
       if (this.cues.view?.suggestion) this.read(false);
       else this.analyze(g, false, false, undefined, true);
     });
-  }
-  private tryPoint(point: number) {
-    const game = this.game;
-    const copy = restorePosition(game);
-    const error = copy.play(point);
-    if (error) {
-      this.question("try");
-      this.cues.show({
-        game,
-        text:
-          (game.board[point] ? countLiberties(game, point) : error) +
-          " 换个空点试试。",
-      });
-      return;
-    }
-    const risk = this.freshRisk();
-    let feedback = explain(game, point);
-    if (
-      risk?.color === game.turn &&
-      copy.group(risk.anchor).liberties.size === 1
-    ) {
-      const liberty = [...copy.group(risk.anchor).liberties][0];
-      if (analyzeMove(copy, liberty).captured.includes(risk.anchor))
-        feedback += `但白棋在 ${coord(liberty, game.n)} 仍能提掉 ${coord(risk.anchor, game.n)} 这一块。`;
-    }
-    this.demo(game, [point], "", "试走 · 未落子", 1);
-    this.cues.show({
-      game: copy,
-      text: `如果下在 ${coord(point, game.n)}，${feedback}`,
-    });
-    el("coach-actions").replaceChildren();
-    this.action("就下这里", () => {
-      this.restore();
-      this.ctx.play(point);
-    });
-    this.action("换个点", () => {
-      this.restore();
-      this.question("try");
-    });
-    this.action("回到原局", () => this.defaultNote());
   }
   private last() {
     const g = this.game;
@@ -867,7 +780,7 @@ export class CoachPanel {
     const point = plan.point,
       threat = plan.threat;
     if (point !== undefined)
-      this.action("试下 " + coord(point, g.n), () =>
+      this.action("演示 " + coord(point, g.n), () =>
         this.demo(g, [point], text, "应对演示", 1),
       );
     if (threat !== undefined)
@@ -879,7 +792,7 @@ export class CoachPanel {
       this.action(mine ? "再看我的一手" : "回看这手", () => this.replay(j));
     }
     if (!this.busy && !g.ended)
-      this.action("推荐下一手", () => this.analyze(this.game));
+      this.action("深入分析", () => this.analyze(this.game));
   }
   private risks() {
     const all = danger(this.game);
@@ -897,28 +810,6 @@ export class CoachPanel {
         this.action("再看其他棋块", () => this.risks());
       });
     if (all.length) this.pin(all[0].anchor);
-  }
-  private hint() {
-    if (this.game.ended) return this.report();
-    if (this.busy) return this.note("小弈正在应手。先看看刚才那颗棋有几口气。");
-    const c = danger(this.game)[0];
-    this.note(
-      c
-        ? c.color === this.game.turn
-          ? "哪块棋只剩一口气了？试着找一手让它长出去。"
-          : "对方有棋只剩一口气。你能找到最后那个空点吗？"
-        : observation(this.game),
-    );
-    if (c)
-      this.action("圈出棋块", () => {
-        this.pin(c.anchor);
-        this.cues.show({
-          text: countLiberties(this.game, c.anchor),
-          game: this.game,
-        });
-      });
-    if (this.ctx.features().hints)
-      this.action("看推荐点", () => this.analyze(this.game));
   }
   private recordLesson() {
     const record = this.ctx.record();
@@ -1110,7 +1001,7 @@ export class CoachPanel {
           if (demonstrate && suggestion) this.read(false);
           if (hints && move !== null) {
             if (!compare && !recordText) this.pin(move);
-            this.action(recordText ? "试下建议" : "试下这手", () =>
+            this.action(recordText ? "推演建议" : "分步推演", () =>
               this.demo(
                 g,
                 reply === undefined ? [move] : [move, reply],
@@ -1201,7 +1092,7 @@ export class CoachPanel {
             ? "看对方应手"
             : name === "实战回看"
               ? "看实战"
-              : "试下这手",
+              : "分步推演",
         () => this.demo(start, line, text, name, step + 1),
       );
     if (step > 0)
@@ -1286,8 +1177,8 @@ export class CoachPanel {
       this.note(a ? key + " · " + detail + count : detail);
       this.pin(i);
       if (a && !this.busy && !a.error)
-        this.action("试下这手", () =>
-          this.demo(g, [i], explain(g, i), "本机试下", 1),
+        this.action("分步推演", () =>
+          this.demo(g, [i], explain(g, i), "局部推演", 1),
         );
       return;
     }

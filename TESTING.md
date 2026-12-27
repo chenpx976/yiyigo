@@ -1,3 +1,9 @@
+# 落子预览与小弈面板
+
+`npm run check` 通过 304 项测试及构建。Chromium 运行 coach、engine-status、preferences、territory、layout 和 move-preview 共 20 项测试，全部通过。覆盖直接落子、预览、原局恢复、b20 离线地盘对比、语音与变化同步、棋谱与引擎降级。
+
+WebKit 触屏模拟运行 layout-modes 和 move-preview 两项测试。白棋预览提子后按 Esc 恢复原局。对战 b15 选 100 分候选点、比较、换点、取消、确认、悔棋、切换名局和刷新，检查本地棋谱和设置。检查 320×568、375×667、390×844、844×390、820×1180、1180×820 的预览或操作区。截图见 `artifacts/preview-phone.png`、`preview-portrait.png`、`preview-tablet.png`、`preview-coach.png` 和 `preview-full.png`。未用实体 iPhone、iPad 或系统普通话语音实测。
+
 # 双布局与小弈讲解范围
 
 `npm run check` 通过 304 项测试和构建。新增测试覆盖停手、提子、悔棋、同色连下及转向另一角。Chromium 通过 5 项回归，覆盖手机单屏、朗读演示、棋谱跟随、自动讲解和推荐评分。

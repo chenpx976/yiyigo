@@ -18,6 +18,7 @@ import type { Kifu } from "./engine";
 import { BoardView } from "./pixi/board-view";
 import { coord, groups, localSituation } from "./position";
 import { RecordLoader, restoreSavedGame, serializeSGF } from "./record-io";
+import { setupMovePreview } from "./move-preview";
 import { setupLayout, showRecentMoves } from "./layout";
 setupLayout();
 const get = <T extends HTMLElement = HTMLElement>(id: string) => {
@@ -99,7 +100,6 @@ let speed=1;
 let recordIntro="";
 const stops=new WeakMap<Kifu,Map<number,string>>();
 const coach=new CoachPanel({
-  play:point=>{if(!review&&!worker&&game.turn===1)move(point)},
   refreshPlayer,
   speed:()=>review?speed:1,
   show:(g,i)=>{
@@ -119,7 +119,18 @@ const coach=new CoachPanel({
     return review&&Number.isFinite(km)?km:7.5;
   }
 });
+const preview = setupMovePreview({
+  game:()=>game,
+  render:(position,point)=>board.render(position,point,false,position===game),
+  score:point=>coach.candidateScore(point),
+  warn:msg,
+  confirm:point=>{
+    if (!review && !teacher.active && !worker && (opponent !== "bot" || game.turn===1)) move(point);
+  }
+});
+get("focus-toggle").addEventListener("click",preview.cancel);
 function enterCourse(start:()=>void){
+  preview.cancel();
   coach.close();
   coach.suspendPoints();
   if(lessonReturn)closeLesson();
@@ -149,6 +160,16 @@ get("guess-move").onclick=()=>{
 get("eye-demo").onclick=()=>board.demonstrateEye();
 get("eye-own-first").onclick=()=>board.setEyeSide(false);
 get("eye-opponent-first").onclick=()=>board.setEyeSide(true);
+const dangerOptions = ["danger-toggle","danger-setting"].map(id=>get<HTMLInputElement>(id));
+function showDanger(value:boolean) {
+  board.setDanger(value);
+  for(const option of dangerOptions)option.checked=value;
+}
+try { showDanger(localStorage.getItem("yiyigo-danger")!=="off"); } catch { showDanger(true); }
+for(const option of dangerOptions)option.onchange=()=>{
+  showDanger(option.checked);
+  try { localStorage.setItem("yiyigo-danger",option.checked?"on":"off"); } catch {get("pref-warning").hidden=false}
+};
 get<HTMLInputElement>("eye-hints").onchange = event => board.setEyes((event.target as HTMLInputElement).checked);
 get<HTMLInputElement>("tactical-hints").onchange = event => board.setHints((event.target as HTMLInputElement).checked);
 get<HTMLInputElement>("fps-toggle").onchange = event => board.setMonitor((event.target as HTMLInputElement).checked);
@@ -234,6 +255,7 @@ function inspect(i: number) {
             : "这是单手变化的准确气数；后续征子、死活尚未搜索。");
 }
 function update(animate = false,engine?:string,reply?:Recommendation,analysis?:Advice) {
+  preview.reset();
   showRecentMoves(game, shortLesson());
   marks.sync(game);
   board.render(game, selected, animate, !review);
@@ -300,6 +322,7 @@ function activate(i: number) {
   if (game.board[i]) {
     selected = i;
     update();
+    if (!lessonReturn && !document.body.classList.contains("focus-mode") && get("coach").hidden) coach.open();
     return;
   }
   if (review) {
@@ -307,6 +330,11 @@ function activate(i: number) {
     return;
   }
   if (worker || (opponent === "bot" && game.turn === 2)) return;
+  if (preview.enabled && !game.ended) {
+    coach.pauseLesson();
+    preview.select(i);
+    return;
+  }
   move(i);
 }
 function move(i: number | null,engine?:string,reply?:Recommendation,analysis?:Advice) {
@@ -743,6 +771,7 @@ if (import.meta.hot)
   });
 
 setupInterface(id=>{
+  preview.cancel();
   if (review) {flushSeek();stop();}
   else coach.pauseLesson();
   if (teacher.active) teacher.pauseForMarks();

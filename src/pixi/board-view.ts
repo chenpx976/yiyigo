@@ -29,6 +29,8 @@ export class BoardView {
   private model!: SurfaceModel;
   private influence = new InfluenceTransition();
   private quiet=false;
+  private showDanger=true;
+  setDanger(value:boolean){this.showDanger=value;if(this.ready){this.paintHints();this.draw();}}
   private atari = atariGroups(this.game);
   private cuts = cutCandidates(this.game);
   private previews = new Map<number, MoveHint>();
@@ -159,7 +161,7 @@ export class BoardView {
     this.host.dataset.eyeRegions=String(eyes?.regions.length??0);
     this.host.dataset.eyeCandidates=String(eyes?.candidates.length??0);
     this.host.dataset.twoEyes=String(eyes?.alive??false);
-    this.renderer.setHints({eyes,eyeDemo:demo?.point,eyeAttack:attack,game:this.game,atari:this.quiet?[]:this.atari,cuts:this.quiet?[]:this.cuts,preview,selected:this.quiet?this.pinned:this.selected,showAll:!this.quiet&&this.showAll,doubles:this.quiet?[]:this.doubles??[]});
+    this.renderer.setHints({eyes,eyeDemo:demo?.point,eyeAttack:attack,game:this.game,atari:this.quiet||!this.showDanger?[]:this.atari,cuts:this.quiet?[]:this.cuts,preview,selected:this.quiet?this.pinned:this.selected,showAll:!this.quiet&&this.showAll,doubles:this.quiet?[]:this.doubles??[]});
     this.host.dataset.atari=String(this.atari.length);
     this.host.dataset.doubleAtari=String(preview?.doubleAtari??false);
     this.host.dataset.cuts=String(this.cuts.length);

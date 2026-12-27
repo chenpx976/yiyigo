@@ -1,0 +1,272 @@
+.arena:has(#review-panel:not([hidden])) #move-mode,
+.arena:has(#coach:not([hidden])) .position-ribbon [data-pen-toggle],
+.arena:has(#coach:not([hidden]))
+  .position-ribbon
+  [data-dialog="insight-dialog"],
+.arena:has(#move-preview:not([hidden])) .position-ribbon > :not(#move-mode) {
+  display: none;
+}
+#move-mode {
+  white-space: nowrap;
+  color: #c6ded1;
+}
+#move-mode[aria-pressed="true"] {
+  color: #8cebc8;
+  background: #88eed51a;
+}
+#coach-tools .danger-option {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  min-height: 36px;
+  padding-inline: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.danger-option input {
+  accent-color: #91e3c5;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+body .arena #coach[data-question] #coach-actions button:first-child {
+  background: #225546;
+  border: 1px solid #8bd8bc66;
+  color: #abf3da;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+#coach[data-question] #coach-actions button::before {
+  content: "";
+  display: inline-block;
+  border: 5px solid transparent;
+  border-left: 8px solid currentColor;
+  margin-right: 3px;
+}
+#coach:has(> #move-preview:not([hidden])) {
+  position: relative;
+}
+#coach:has(> #move-preview:not([hidden])) > :not(#move-preview) {
+  visibility: hidden;
+}
+.arena:has(#move-preview:not([hidden])) #play-panel .actions {
+  position: relative;
+}
+.arena:has(#move-preview:not([hidden])) #play-panel .actions button {
+  visibility: hidden;
+}
+.arena:has(#move-preview:not([hidden])) #play-panel .actions::before {
+  content: "点其他空点可换位";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: #b5d0c1;
+}
+.control-dock:has(> #move-preview:not([hidden])) #play-panel {
+  display: none;
+}
+#move-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  color: #ecf4eb;
+  font-size: 14px;
+  line-height: 1.55;
+}
+#coach > #move-preview {
+  position: absolute;
+  inset: 0;
+  padding: 16px;
+  container: preview / size;
+  gap: 14px;
+}
+#move-preview > div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+}
+#move-preview #preview-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f6d798;
+}
+#preview-stats {
+  color: #a6efcf;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#preview-reason {
+  margin: 0;
+  overflow: auto;
+  min-height: 0;
+  line-height: 1.6;
+  font-size: 15px;
+}
+.preview-controls button {
+  flex: 1;
+  white-space: nowrap;
+  padding: 5px;
+  min-height: 40px;
+  font-size: 14px;
+}
+.preview-controls #confirm-move {
+  background: #e7d29d;
+  color: #162e28;
+  font-weight: 650;
+  flex: 1.25;
+}
+#compare-move[aria-pressed="true"] {
+  background: #295848;
+  color: #abffdb;
+}
+#board [data-ghost]::after {
+  content: "";
+  position: absolute;
+  inset: 7%;
+  border-radius: 50%;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0.76;
+  box-shadow:
+    0 0 0 2px #75ffda,
+    0 3px 6px #13271c55;
+  background: radial-gradient(circle at 34% 26%, #546263, #0d171b 72%);
+}
+#board [data-ghost="2"]::after {
+  background: radial-gradient(circle at 34% 26%, white, #e5e7db 72%);
+}
+#board[data-comparing] [data-ghost]::after,
+#board[data-comparing] :is(.coach-mark, .territory-dot),
+#board [data-ghost] .coach-mark {
+  display: none;
+}
+#board:has([data-ghost]) .coach-mark:not(.candidate) {
+  display: none;
+}
+@media (max-width: 640px), (max-height: 540px) {
+  #coach > #move-preview {
+    padding: 6px 10px;
+    gap: 4px;
+  }
+  #move-preview #preview-title {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+  #preview-reason {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .arena:has(#coach[hidden]) .position-ribbon {
+    width: calc(100% - 20px);
+  }
+  .arena:has(#coach[hidden]) .position-ribbon #position-label {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+#move-mode::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  margin-right: 5px;
+}
+#move-mode[aria-pressed="true"]::before {
+  background: #8cebc8;
+}
+#move-preview .preview-facts {
+  display: none;
+}
+#move-preview #preview-step {
+  display: none;
+  flex: none;
+  color: #b2cbbf;
+  font-size: 13px;
+}
+#coach > #move-preview .preview-controls {
+  margin-top: auto;
+}
+#coach > #move-preview #preview-reason {
+  font-size: 16px;
+  line-height: 1.65;
+}
+@container preview (min-height:190px) {
+  #move-preview #preview-step {
+    display: block;
+  }
+  #move-preview .preview-facts {
+    display: flex;
+    background: #091f1b75;
+    border-radius: 12px;
+    padding: 10px 0;
+  }
+  .preview-facts span {
+    flex: 1;
+    color: #b6cdc3;
+    text-align: center;
+    font-size: 12px;
+  }
+  .preview-facts span + span {
+    border-left: 1px solid #ffffff22;
+  }
+  .preview-facts b {
+    display: block;
+    color: #e2ece3;
+    font-size: 16px;
+    font-weight: 500;
+  }
+  #coach > #move-preview .preview-controls {
+    margin-top: 0;
+  }
+  #coach > #move-preview #preview-reason {
+    flex: 1;
+  }
+}
+@container preview (max-height:189px) {
+  #coach > #move-preview #preview-reason {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+}
+@container preview (min-height:330px) {
+  #move-preview #preview-title {
+    font-size: 19px;
+  }
+  #preview-stats {
+    font-size: 16px;
+  }
+  #coach > #move-preview #preview-reason {
+    font-size: 18px;
+    line-height: 1.85;
+  }
+  #coach > #move-preview .preview-controls button {
+    min-height: 46px;
+    font-size: 15px;
+  }
+}
+.arena:has(#move-preview:not([hidden])) #status {
+  visibility: hidden;
+}
+#board:has([data-ghost]) .territory-dot {
+  display: none;
+}
+@media (max-width: 369px) {
+  .arena:has(#coach:not([hidden])) #position-label {
+    display: none;
+  }
+  .arena .position-ribbon #move-mode,
+  .arena .position-ribbon #territory-open {
+    font-size: 11px;
+    padding-inline: 2px;
+  }
+}

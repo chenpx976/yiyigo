@@ -139,7 +139,7 @@ test(
     await p.getByText("不救会怎样", { exact: true }).click();
     assert.match(await p.innerText("#coach-note"), /提掉 1 子/);
     await p.locator("#coach").getByText("回到原局", { exact: true }).click();
-    await p.getByText("试下 E4", { exact: true }).click();
+    await p.getByText("演示 E4", { exact: true }).click();
     assert.match(await p.innerText("#coach-note"), /救出.*3 口气/);
     await p.locator("#coach").getByText("回到原局", { exact: true }).click();
     assert.equal(await save(), saved);
@@ -151,14 +151,9 @@ test(
       /E5.*只剩 E4.*\n.*E4.*3 口气/,
     );
     await p.screenshot({ path: "artifacts/coach-response.png" });
-    await more(p);
-    await p.click("#coach-hint");
-    await p.getByText("圈出棋块", { exact: true }).click();
-    assert.match(await p.innerText("#coach-note"), /E4/);
-    await p.screenshot({ path: "artifacts/coach-hint.png", fullPage: true });
-    await p.getByText("看推荐点", { exact: true }).click();
+    await p.getByText("深入分析", { exact: true }).click();
     await p.waitForSelector("#coach-engine:text('KataGo b6')");
-    await p.getByText("试下这手", { exact: true }).click();
+    await p.getByText("分步推演", { exact: true }).click();
     await p.waitForSelector('#board[data-stone-count="7"]');
     await p.getByText("看对方应手", { exact: true }).click();
     await p.locator("#coach").getByText("回到原局", { exact: true }).click();
@@ -168,18 +163,19 @@ test(
     await p.reload();
     await p.waitForSelector('#board[data-stone-count="6"]');
     await p.click("#ask-coach");
-    await p.getByText("推荐下一手", { exact: true }).click();
+    await p.getByText("深入分析", { exact: true }).click();
     await p.waitForSelector("#coach-engine:text('KataGo b6')");
-    await more(p);
-    await p.click("#coach-point");
+    await p.click("#move-mode");
     await play(49);
     assert.equal(await save(), saved);
-    assert.match(await p.innerText("#coach-note"), /3 口气/);
+    assert.match(await p.innerText("#preview-stats"), /3 口气/);
+    await p.click("#cancel-move");
+    await p.click("#move-mode");
     await more(p);
     await p.fill("#coach-query", "E4 能下吗");
     await p.press("#coach-query", "Enter");
     assert.match(await p.innerText("#coach-note"), /3 口气/);
-    await p.getByText("试下这手", { exact: true }).click();
+    await p.getByText("分步推演", { exact: true }).click();
     await p.locator("#coach").getByText("回到原局", { exact: true }).click();
     assert.equal(await save(), saved);
     await play(60);
@@ -256,9 +252,7 @@ test(
     await p.waitForSelector("#next:enabled");
     await p.click("#next");
     await p.click("#ask-coach");
-    await more(p);
-    await p.click("#coach-hint");
-    await p.getByText("看推荐点", { exact: true }).click();
+
     await p.waitForSelector("#coach-engine:text('KataGo b10')");
     await p.click("#play-tab");
     await p.waitForSelector('#board[data-stone-count="2"]');
@@ -343,7 +337,7 @@ test(
           .locator("#coach-actions button")
           .first()
           .innerText()
-          .then((text) => text === "我来试试"),
+          .then((text) => text === "变化演示"),
       );
       await check();
     }
@@ -601,23 +595,20 @@ test("phone rehearsal does not play until confirmed", async (t) => {
   await p.waitForSelector('#board[data-stone-count="2"]');
   const saved = () => p.evaluate(() => localStorage.getItem("yiyigo-v1"));
   const before = await saved();
-  const action = (name) =>
-    p.locator("#coach-actions").getByText(name, { exact: true }).click();
-  await action("给点提示");
-  await action("我来试试");
-  await hits.nth(40).click();
-  assert.match(await p.innerText("#coach-note"), /换个空点/);
+  await p.click("#move-mode");
   const target = await hits.evaluateAll((es) =>
     es.findIndex((e) => e.getAttribute("aria-label").includes("空点")),
   );
   await hits.nth(target).click();
+  await p.waitForSelector("[data-ghost]");
+  assert.equal(await saved(), before);
+  await p.click("#compare-move");
   await p.waitForSelector('#board[data-stone-count="3"]');
   assert.equal(await saved(), before);
-  await p.screenshot({ path: "artifacts/coach-rehearse.png" });
-  await action("换个点");
+  await p.click("#cancel-move");
   await p.waitForSelector('#board[data-stone-count="2"]');
   await hits.nth(target).click();
-  await action("就下这里");
+  await p.click("#confirm-move");
   await p.waitForSelector('#board[data-stone-count="4"]');
   assert.notEqual(await saved(), before);
 });

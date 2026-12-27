@@ -64,7 +64,7 @@ test(
       "#board[data-territory=after] .territory-dot[data-changed]",
     );
     assert.equal(await save(), original);
-    await p.getByRole("button", { name: "看演示", exact: true }).tap();
+    await p.getByRole("button", { name: "变化演示", exact: true }).tap();
     await p.waitForSelector(
       '#board[data-territory=before][data-stone-count="1"]',
     );

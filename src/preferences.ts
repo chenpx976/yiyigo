@@ -222,6 +222,7 @@ export function setupPreferences(ctx: {
     el("ai-settings").hidden = key === "general";
     if (key === "general") return;
     scope = key;
+    el("placement").hidden = key !== "play";
     for (const input of ranges)
       input.checked = input.value === (pairOnly[scope] ? "pair" : "context");
     featureOptions("setting-features", scope);

@@ -156,7 +156,7 @@ export class TerritoryView {
   }
   erase() {
     clearTimeout(this.timer);
-    this.open.textContent = "看地盘";
+    this.open.textContent = "地盘对比";
     this.dots.forEach((dot) => dot.remove());
     this.dots = [];
     delete this.board.dataset.territory;
