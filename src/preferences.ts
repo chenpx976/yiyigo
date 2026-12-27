@@ -97,6 +97,7 @@ export function setupPreferences(ctx: {
   current: () => { n: number; opponent: Opponent; scope: Scope };
   start: (size: number, opponent: Opponent) => boolean;
   changed: (scope: Scope) => void;
+  rangeChanged: () => void;
   refreshFeatures: (key: keyof Features) => void;
   download: (model: Level) => void;
 }) {
@@ -159,6 +160,25 @@ export function setupPreferences(ctx: {
   const draft = el("new-profile");
   const settings = el("profile-options");
   let scope: Scope = "play";
+  function readRange(key: Scope) {
+    try {
+      return localStorage.getItem("yiyigo-pair-" + key) === "true";
+    } catch {
+      return false;
+    }
+  }
+  const pairOnly = { play: readRange("play"), review: readRange("review") };
+  const ranges = el("lesson-range").querySelectorAll("input");
+  for (const input of ranges)
+    input.onchange = () => {
+      pairOnly[scope] = input.value === "pair";
+      try {
+        localStorage.setItem("yiyigo-pair-" + scope, String(pairOnly[scope]));
+      } catch {
+        /* Keep the session preference. */
+      }
+      if (scope === ctx.current().scope) ctx.rangeChanged();
+    };
 
   function save(key: Scope, profile: Profile) {
     profiles[key] = profile;
@@ -202,6 +222,8 @@ export function setupPreferences(ctx: {
     el("ai-settings").hidden = key === "general";
     if (key === "general") return;
     scope = key;
+    for (const input of ranges)
+      input.checked = input.value === (pairOnly[scope] ? "pair" : "context");
     featureOptions("setting-features", scope);
     el("scope-help").textContent =
       key === "play"
@@ -241,5 +263,5 @@ export function setupPreferences(ctx: {
     }
     el(dialog).scrollTop = 0;
   }
-  return { profiles, features, prepare };
+  return { profiles, features, pairOnly, prepare };
 }

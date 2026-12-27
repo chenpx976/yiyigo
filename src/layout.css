@@ -1,0 +1,320 @@
+#recent-moves {
+  display: none;
+}
+html[data-layout="full"]
+  body:not(.learning, .focus-mode):not(:has(#eye-lesson-banner:not([hidden])))
+  #recent-moves {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 2vw, 16px);
+  color: #afc4b9;
+  font-size: 13px;
+  min-height: 32px;
+  border-bottom: 1px solid #ffffff17;
+  margin-bottom: 8px;
+  padding-bottom: 7px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#recent-moves span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #e0e9e3;
+}
+#recent-moves span:first-child {
+  margin-left: auto;
+}
+#recent-moves span:last-child {
+  color: #f5d592;
+  font-weight: 600;
+}
+#recent-moves span::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #ffffff40;
+  background: #090f0e;
+}
+#recent-moves [data-color="2"]::before {
+  background: #fffcef;
+}
+
+@media (max-width: 640px), (max-height: 540px) {
+  html[data-layout="full"] body .arena #recent-moves {
+    min-height: 26px;
+    font-size: 12px;
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+  }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  html[data-layout="full"] body:has(#coach:not([hidden])) {
+    --size: min(
+      calc(100vw - 2 * var(--edge)),
+      var(--height) - var(--reserve) - 30px
+    );
+  }
+}
+@media (max-width: 640px) {
+  html[data-layout="minimal"]
+    body:not(.learning, .focus-mode):has(#coach[hidden]) {
+    & .brand,
+    & h1 {
+      display: none;
+    }
+    & .app-header {
+      display: flex;
+      height: 52px;
+      gap: 5px;
+      padding: 0 8px;
+    }
+    & nav {
+      flex: 1;
+      padding: 2px;
+    }
+    & nav button {
+      min-width: 0;
+      flex: 1;
+      font-size: 12px;
+      padding: 3px 0;
+      white-space: nowrap;
+      min-height: 34px;
+    }
+    & .header-tools {
+      gap: 3px;
+    }
+    & .header-tools button {
+      padding: 4px 6px;
+      min-height: 36px;
+    }
+    & #board-label {
+      margin-right: auto;
+    }
+  }
+}
+@media (min-width: 641px) and (min-height: 541px) {
+  html[data-layout]
+    body:not(.learning, .focus-mode):not(
+      :has(#eye-lesson-banner:not([hidden]))
+    ) {
+    & .app-header {
+      display: flex;
+      height: 64px;
+      padding: 0 16px;
+      gap: 8px;
+    }
+    & nav {
+      width: auto;
+    }
+    & nav button {
+      min-width: 0;
+      padding-inline: 14px;
+      font-size: 14px;
+    }
+    & .arena-head {
+      height: 40px;
+    }
+    & #status {
+      margin: 6px 10px;
+    }
+    & .eye-demo-bar:not(:has(> :not([hidden]))) {
+      display: none;
+    }
+    & .arena:has(#coach[hidden]) .board-wrap {
+      width: min(100vw - 32px, 100dvh - 312px);
+    }
+    & .arena:has(#coach:not([hidden])) {
+      & .board-wrap {
+        width: min(100vw - 32px, max(280px, 100dvh - var(--reserve)));
+      }
+      & #coach {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        margin: 6px 0;
+        padding: 10px 14px;
+        overflow: auto;
+      }
+      & #coach-copy {
+        flex: 1;
+        min-height: 70px;
+        margin: 8px 0;
+      }
+      & #coach-note {
+        margin: 0;
+        overflow: hidden;
+        font-size: 16px;
+        line-height: 1.6;
+      }
+      & #coach button:not([data-kind]) {
+        min-height: 36px;
+        padding: 5px 8px;
+      }
+      & #coach-actions {
+        margin: 0;
+        gap: 5px;
+      }
+      & #coach-tools {
+        margin: 8px 0 0;
+        padding-top: 8px;
+        gap: 4px;
+      }
+      & #coach-tools button {
+        flex: 1 0 auto;
+        padding-inline: 5px;
+      }
+      & #coach-form {
+        margin-top: 8px;
+      }
+      & .control-dock {
+        padding: 10px 14px;
+      }
+    }
+  }
+  html[data-layout="minimal"] body:not(.learning, .focus-mode) {
+    & .arena-head h1 {
+      visibility: hidden;
+    }
+
+    &
+      .arena:not(:has([data-listening]))
+      #coach:not([data-playing]):not(
+        :has(#coach-tools[hidden], #territory-panel:not([hidden]))
+      )
+      #coach-ask {
+      display: block;
+    }
+    &
+      #coach:has(#coach-ask[aria-expanded="false"])
+      :is(#coach-tools, #coach-form) {
+      display: none;
+    }
+  }
+}
+@media (min-width: 641px) and (min-height: 541px) and (orientation: portrait),
+  (min-width: 641px) and (max-width: 919px) and (min-height: 541px) {
+  html[data-layout]
+    body:not(.learning, .focus-mode):not(:has(#eye-lesson-banner:not([hidden])))
+    .arena:has(#coach:not([hidden])) {
+    display: flex;
+    --reserve: var(--stack-reserve, 550px);
+    & #coach {
+      width: min(100% - 32px, 840px);
+      height: 250px;
+    }
+    & .control-dock,
+    & .position-ribbon {
+      width: min(100% - 32px, 840px);
+    }
+    &
+      #coach:not([data-playing]):not(
+        :has(#coach-tools[hidden], #territory-panel:not([hidden]))
+      )
+      #coach-ask {
+      display: block;
+    }
+    &
+      #coach:has(#coach-ask[aria-expanded="false"])
+      :is(#coach-tools, #coach-form),
+    &
+      #coach:has(#coach-ask[aria-expanded="true"])
+      :is(#coach-actions, #coach-assists) {
+      display: none;
+    }
+    &:has([data-listening]) #coach #coach-ask {
+      display: none;
+    }
+  }
+  html[data-layout="minimal"] body .arena:has(#coach:not([hidden])) {
+    --stack-reserve: 510px;
+  }
+}
+@media (min-width: 920px) and (min-height: 541px) and (orientation: landscape) {
+  html[data-layout]
+    body:not(.learning, .focus-mode):not(:has(#eye-lesson-banner:not([hidden])))
+    .arena:has(#coach:not([hidden])) {
+    --side: var(--sidebar, clamp(370px, 35vw, 460px));
+    --goban: min(100vw - var(--side) - 48px, 100dvh - 198px, 1120px);
+    display: grid;
+    grid-template-columns: var(--goban) var(--side);
+    grid-template-rows: 40px minmax(0, 1fr) auto 42px auto;
+    height: calc(var(--goban) + 130px);
+    align-content: start;
+    column-gap: 18px;
+    justify-content: center;
+    justify-items: center;
+    &:has(#mark-tools:not([hidden])) .board-wrap {
+      width: max(280px, var(--goban) - 100px);
+    }
+    & .arena-head {
+      grid-area: 1/1/2/3;
+      width: 100%;
+    }
+    & .board-area {
+      grid-area: 2/1/4/2;
+      align-self: start;
+      min-height: 0;
+    }
+    & .board-wrap {
+      width: var(--goban);
+    }
+    & .position-ribbon {
+      grid-area: 4/1;
+      width: 100%;
+    }
+    & #coach {
+      grid-area: 2/2;
+      align-self: stretch;
+      width: 100%;
+      max-height: none;
+      margin: 0 0 10px;
+    }
+    & .control-dock {
+      grid-area: 3/2/5/3;
+      width: 100%;
+    }
+    & #play-panel {
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    & .actions {
+      width: 100%;
+    }
+    & .actions button {
+      flex: 1;
+    }
+    & #review-panel {
+      display: block;
+    }
+    & .review-top,
+    .review-transport {
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    & .review-top .field {
+      font-size: 0;
+      gap: 0;
+    }
+    & .review-transport {
+      margin-top: 6px;
+    }
+    & .review-top button,
+    .review-transport button {
+      font-size: 13px;
+      padding: 6px 10px;
+    }
+    & #timeline {
+      min-width: 32px;
+      flex: 1;
+    }
+    & #status {
+      grid-area: 5/1/6/3;
+      min-height: 36px;
+    }
+  }
+  html[data-layout="minimal"] .arena:has(#coach:not([hidden])) {
+    --sidebar: 340px;
+  }
+}

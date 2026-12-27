@@ -18,6 +18,8 @@ import type { Kifu } from "./engine";
 import { BoardView } from "./pixi/board-view";
 import { coord, groups, localSituation } from "./position";
 import { RecordLoader, restoreSavedGame, serializeSGF } from "./record-io";
+import { setupLayout, showRecentMoves } from "./layout";
+setupLayout();
 const get = <T extends HTMLElement = HTMLElement>(id: string) => {
   const e = document.getElementById(id);
   if (!e) throw Error(`Missing #${id}`);
@@ -76,9 +78,14 @@ function releaseWorker(w:Worker){
   idleWorker?.terminate();
   idleWorker=w;
 }
-const {profiles,features,prepare}=setupPreferences({
+const shortLesson=()=>review ? pairOnly.review : pairOnly.play;
+const {profiles,features,pairOnly,prepare}=setupPreferences({
   current:()=>({n:game.n,opponent,scope:review?"review":"play"}),
   start:newGame,
+  rangeChanged:()=>{
+    showRecentMoves(game, shortLesson());
+    coach.refreshRange();
+  },
   refreshFeatures:key=>coach.refreshFeatures(key),
   changed:scope=>{
     if(teacher.active || lessonReturn || scope !== (review?"review":"play"))return;
@@ -102,6 +109,7 @@ const coach=new CoachPanel({
   },
   pause:()=>{flushSeek();stop()},
   practice:(id,step)=>enterCourse(()=>teacher.open(id,step)),
+  shortLesson,
   features:()=>review ? features.review : features.play,
   profile:()=>review ? profiles.review : profiles.play,
   record:()=>review && !lessonReturn && kifu ? {moves:kifu.moves, cursor, intro:recordIntro, playing:!!auto} : undefined,
@@ -226,6 +234,7 @@ function inspect(i: number) {
             : "这是单手变化的准确气数；后续征子、死活尚未搜索。");
 }
 function update(animate = false,engine?:string,reply?:Recommendation,analysis?:Advice) {
+  showRecentMoves(game, shortLesson());
   marks.sync(game);
   board.render(game, selected, animate, !review);
   coach.sync(game,selected,!review&&opponent==="bot",!!lessonReturn||(review&&!kifu),engine,reply,analysis);

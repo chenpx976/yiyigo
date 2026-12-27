@@ -309,6 +309,57 @@ export function observation(g: Go) {
 }
 
 // Name common opening points only in an unoccupied corner, never in a fight.
+// Keep original move numbers and the full board for captures, passes and SGF setup.
+export function latestPair(g: Go) {
+  const last = g.history.length - 1;
+  if (last < 0) return [];
+  let other = last - 1;
+  while (other >= 0 && g.history[other].color === g.history[last].color)
+    other--;
+  return other < 0 ? [last] : [other, last];
+}
+
+export function pairCommentary(g: Go) {
+  if (!g.history.length) return commentary(g, -1);
+  return latestPair(g)
+    .map((index, order, pair) => {
+      const previous = order ? g.history[pair[0]].move : null;
+      const { move, color } = g.history[index];
+      const label = moveLabel(g, index);
+      if (move === null) return label + "棋停一手。";
+      const before = beforeMove(g, index);
+      const a = analyzeMove(before, move);
+      const zone = region(g, move);
+      let effect = zone.endsWith("角")
+        ? "抢占" + zone + "，借两条边围地"
+        : zone.endsWith("边")
+          ? "在" + zone + "落脚，沿边展开"
+          : "走向中腹，争取向外发展的空间";
+      if (a.captured.length)
+        effect = "提掉" + a.captured.length + "子，腾出空间";
+      else if (a.rescued.length)
+        effect =
+          "救出" + a.rescued.length + "子，现在有" + a.liberties + "口气";
+      else if (a.atari.length)
+        effect = "打吃，" + side(3 - color) + "棋只剩一口气";
+      else if (a.liberties === 1) effect = "落下后只剩一口气，容易被提";
+      else if (a.connected > 1)
+        effect = "连起" + a.connected + "块棋，合起来有" + a.liberties + "口气";
+      else if (a.connected)
+        effect = "接上同伴，这块棋有" + a.liberties + "口气";
+      else if (
+        before.neighbors(move).some((i) => before.board[i] === 3 - color)
+      )
+        effect = "贴住" + side(3 - color) + "棋，压缩它的气";
+      else if (previous !== null && distance(g, move, previous) <= 3)
+        effect = "靠近对方刚下的子，限制它向" + zone + "展开";
+      else if (previous !== null && zone !== region(g, previous))
+        effect = "没有跟着应，转到" + zone + "抢先落脚";
+      return label + "　" + effect + "。";
+    })
+    .join("\n");
+}
+
 export function recordCommentary(g: Go) {
   const j = g.history.length - 1;
   const last = g.history[j]?.move;

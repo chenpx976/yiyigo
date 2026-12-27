@@ -16,6 +16,7 @@ import { cutCandidates } from "./tactical-hints";
 import {
   beforeMove,
   commentary,
+  pairCommentary,
   recordCommentary,
   turnLesson,
   observation,
@@ -66,6 +67,7 @@ interface Context {
   release: (worker: Worker) => void;
   komi: () => number;
   profile: () => Profile;
+  shortLesson: () => boolean;
   features: () => Features;
   record: () =>
     | { moves: RecordMove[]; cursor: number; intro: string; playing: boolean }
@@ -138,6 +140,11 @@ export class CoachPanel {
       record ? 420 : 80,
     );
   }
+  refreshRange() {
+    if (this.panel.hidden || this.disabled) return;
+    this.ctx.pause();
+    this.defaultNote();
+  }
   refreshFeatures(key: keyof Features) {
     if (key === "points") return this.updatePoints();
     el("coach-hint").hidden = !this.ctx.features().hints;
@@ -152,6 +159,7 @@ export class CoachPanel {
     else this.defaultNote();
   }
   private estimate(g: Go, data?: Advice) {
+    if (this.ctx.shortLesson()) return "";
     if (
       !this.ctx.features().win ||
       data?.win === undefined ||
@@ -172,7 +180,12 @@ export class CoachPanel {
     );
   }
   private area(g: Go, data?: Advice) {
-    if (!this.ctx.features().territory || !data?.territory) return "";
+    if (
+      this.ctx.shortLesson() ||
+      !this.ctx.features().territory ||
+      !data?.territory
+    )
+      return "";
     const lesson = territoryLesson(g, data.territory);
     return lesson.changed.size ? "\n" + lesson.text : "";
   }
@@ -735,11 +748,13 @@ export class CoachPanel {
       ? own
         ? `看看 ${anchor} 这 ${risk.stones.size} 颗黑子，只剩一口气。怎么才能保住它们？`
         : `白棋 ${anchor} 这一块只剩一口气。你能找到最后的空点吗？`
-      : observation(g);
+      : this.ctx.shortLesson() && plan.point !== undefined
+        ? "可以试试 " + coord(plan.point, g.n) + "，" + plan.text
+        : observation(g);
     if (stage === "ask") {
       const analysis = this.currentReply()?.analysis;
       this.note(
-        context +
+        (this.ctx.shortLesson() ? pairCommentary(g) : context) +
           this.area(g, analysis) +
           this.estimate(g, analysis) +
           (this.ctx.features().hints ? "\n" + prompt : ""),
@@ -838,7 +853,7 @@ export class CoachPanel {
     const analysis = this.currentReply()?.analysis;
     const hints = this.ctx.features().hints;
     const lesson =
-      context +
+      (this.ctx.shortLesson() ? pairCommentary(g) : context) +
       this.area(g, analysis) +
       this.estimate(g, analysis) +
       (hints ? text.slice(context.length) : "");
@@ -911,7 +926,9 @@ export class CoachPanel {
     const { cursor, moves, playing } = record;
     const g = this.game;
     const text = cursor
-      ? record.intro + recordCommentary(g)
+      ? this.ctx.shortLesson()
+        ? pairCommentary(g)
+        : record.intro + recordCommentary(g)
       : "这局共 " +
         moves.length +
         " 手。点右箭头逐手看讲解，点「实战后续」看开局。";
@@ -1065,7 +1082,12 @@ export class CoachPanel {
                   Math.abs(diff).toFixed(1) +
                   " 目。";
           const text = hints
-            ? context + title + explain(g, move) + estimate
+            ? context +
+              title +
+              (recordText && this.ctx.shortLesson() && move !== null
+                ? ""
+                : explain(g, move)) +
+              estimate
             : (recordText ?? commentary(g, g.history.length - 1)) +
               area +
               outlook;
@@ -1077,7 +1099,11 @@ export class CoachPanel {
           else this.note(text, name, suggestion);
           if (!compare) this.offerAnalysis(data);
           if (recordText) {
-            this.plainRecord = recordText === recordCommentary(g);
+            this.plainRecord =
+              recordText ===
+              (this.ctx.shortLesson()
+                ? pairCommentary(g)
+                : recordCommentary(g));
             this.recordActions();
           }
           if (next) this.playRecord(next);

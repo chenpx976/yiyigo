@@ -1,3 +1,9 @@
+# 双布局与小弈讲解范围
+
+`npm run check` 通过 304 项测试和构建。新增测试覆盖停手、提子、悔棋、同色连下及转向另一角。Chromium 通过 5 项回归，覆盖手机单屏、朗读演示、棋谱跟随、自动讲解和推荐评分。
+
+WebKit 触屏模拟运行 `TEST_WEBKIT=1 node --test browser/layout-modes.test.mjs`。在 375×667、390×844、844×390、768×1024、820×1180、1180×820、1024×768、1024×1366、1366×1024 及部分较低窗口检查对局或棋谱，验证页面尺寸、讲解可见空间、横竖屏切换和手动布局保存。对局和名局各走四手，短讲解只列第 3、4 手，检查独立设置和刷新后的保存。截图见 `artifacts/layout-phone.png`、`layout-wide.png`、`layout-portrait.png`、`layout-pair.png`。未使用实体 iPhone 或 iPad，未验证真实设备语音和所有分屏尺寸。
+
 # 自动推荐点
 
 通过 `npm run check` 的 301 项单元测试及构建。Chromium 运行 8 项相关浏览器测试，通过自动推荐、提示、语音、棋谱、自动讲解、单屏布局和偏好保存测试。WebKit 触屏模拟对 b15 执行开局推荐、点击首选、关闭提示、切换推荐点、对手连续应棋、悔棋，名局换手和刷新复测。标记最多三个，均为空点，首选为 100 分。开关复用已有分析时没有新增计算。截图见 `artifacts/points-play.png`、`artifacts/points-review.png`、`artifacts/points-small.png`。未使用实体 iPhone。
