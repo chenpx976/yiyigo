@@ -119,7 +119,30 @@ export class CoachPanel {
     const lesson = territoryLesson(g, data.territory);
     return lesson.changed.size ? "\n" + lesson.text : "";
   }
-  private offerTerritory(analysis: Advice | undefined) {
+  private offerAnalysis(analysis: Advice | undefined) {
+    // KataGo also predicts no-result, so use both outputs rather than 1 - win.
+    if (
+      this.ctx.features().win &&
+      analysis?.win !== undefined &&
+      analysis.loss !== undefined
+    ) {
+      const meter = el("win-meter");
+      const black = this.game.turn === 1 ? analysis.win : analysis.loss;
+      const white = this.game.turn === 1 ? analysis.loss : analysis.win;
+      const labels = meter.querySelectorAll("span");
+      labels[0].textContent = "黑 " + Math.round(black * 100) + "%";
+      labels[1].textContent = "白 " + Math.round(white * 100) + "%";
+      meter.setAttribute(
+        "aria-label",
+        "当前局面预计胜率，" +
+          labels[0].textContent +
+          "，" +
+          labels[1].textContent,
+      );
+      meter.style.setProperty("--black-win", black * 100 + "%");
+      meter.style.setProperty("--white-win", white * 100 + "%");
+      meter.hidden = false;
+    }
     if (!this.ctx.features().territory) return;
     const map = analysis?.territory;
     if (!map) return;
@@ -169,6 +192,7 @@ export class CoachPanel {
   askMove(text: string, answer: (point: number | null) => void) {
     if (this.panel.hidden) this.open();
     this.note(text, "互动猜棋");
+    el("coach-assists").hidden = true;
     this.guess = answer;
     this.action("揭晓实战", () => answer(null));
     this.ctx.refreshPlayer();
@@ -177,6 +201,10 @@ export class CoachPanel {
     if (this.guess) this.recordLesson();
   }
   private analyzingRecord = false;
+  private plainRecord = false;
+  get canNarrateRecord() {
+    return this.plainRecord && !this.panel.hidden && !this.trial;
+  }
   private advance?: () => void;
   private betweenMoves?: number;
 
@@ -466,12 +494,15 @@ export class CoachPanel {
   }
 
   private clear() {
+    el("win-meter").hidden = true;
+    el("coach-assists").hidden = false;
     this.repaintAnalysis = undefined;
     this.territory.clear();
     this.mapCue = undefined;
     el("coach-ask").setAttribute("aria-expanded", "false");
     el("coach-ask").textContent = "更多";
     if (this.analyzingRecord || this.pending) engineStatus.cancel();
+    this.plainRecord = false;
     this.analyzingRecord = false;
     this.stopSpeech(false);
     this.picking = false;
@@ -639,7 +670,7 @@ export class CoachPanel {
         undefined,
         true,
       );
-      this.offerTerritory(analysis);
+      this.offerAnalysis(analysis);
     } else if (stage === "try") {
       this.note(
         prompt + "\n点一个空点试走，确认后才落子。",
@@ -739,7 +770,7 @@ export class CoachPanel {
       this.engine,
       hints ? recommendation(plan.point, response) : undefined,
     );
-    this.offerTerritory(analysis);
+    this.offerAnalysis(analysis);
     if (!hints) return;
     const point = plan.point,
       threat = plan.threat;
@@ -947,8 +978,11 @@ export class CoachPanel {
           const next = recordText && this.advance;
           if (compare) this.demo(g, [], text, name, 0, suggestion);
           else this.note(text, name, suggestion);
-          if (!compare) this.offerTerritory(data);
-          if (recordText) this.recordActions();
+          if (!compare) this.offerAnalysis(data);
+          if (recordText) {
+            this.plainRecord = recordText === recordCommentary(g);
+            this.recordActions();
+          }
           if (next) this.playRecord(next);
           if (demonstrate && suggestion) this.read(false);
           if (hints && move !== null) {
@@ -1026,6 +1060,7 @@ export class CoachPanel {
       suggestion,
     });
     el("coach-engine").textContent = name;
+    el("coach-assists").hidden = true;
     this.trial = true;
     el("board").inert = true;
     el("play-panel").inert = true;

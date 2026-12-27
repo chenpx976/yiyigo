@@ -125,6 +125,7 @@ async function evaluate(
   });
   return games.map((g, i) => {
     const win = Number(out.win.data[3 * i]),
+      loss = Number(out.win.data[3 * i + 1]),
       lead = Number(out.score.data[4 * i]) * 20;
     const policy = (out.policy.data as Float32Array).slice(
       i * (area + 1),
@@ -135,7 +136,7 @@ async function evaluate(
       (i + 1) * area,
     );
     if (
-      !Number.isFinite(win + lead) ||
+      !Number.isFinite(win + loss + lead) ||
       !policy.every(Number.isFinite) ||
       ownership.length !== area ||
       !ownership.every(Number.isFinite)
@@ -143,7 +144,7 @@ async function evaluate(
       throw Error("模型输出异常");
     // KataGo evaluates from the side to move. Always send Black-positive maps.
     if (g.turn === 2) for (let j = 0; j < area; j++) ownership[j] *= -1;
-    return { policy, win, lead, ownership };
+    return { policy, win, loss, lead, ownership };
   });
 }
 

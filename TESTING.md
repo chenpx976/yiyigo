@@ -1,3 +1,7 @@
+# 棋盘旁的辅助开关与黑白胜率条
+
+Mac WebKit 触屏模拟运行 `browser/engine-status.test.mjs` 的 inline teaching 用例。检查黑棋和白棋分别轮到落子时的胜率显示、棋盘旁与详情内的勾选同步、对局与名局独立偏好、进入自动讲解和切换辅助不重复计算、悔棋后清除胜率。截图见 `artifacts/assists-play.png`、`artifacts/assists-review.png`。未使用实体 iPhone。
+
 # 每手性能和讲解开关
 
 生产构建通过，301 项单元测试通过。16 项浏览器测试首轮通过 14 项，修复横屏工具栏折行、调整名局讲解分段后，两个失败用例单独复测通过。WebKit 手机模拟验证勾选项跨刷新保存、对局和名局互不影响、重绘不重复计数、复用模型和同手换模型。见 `artifacts/engine-comparison.png`、`artifacts/engine-metrics.png`。

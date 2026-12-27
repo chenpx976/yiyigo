@@ -199,3 +199,68 @@ test(
     );
   },
 );
+
+test(
+  "inline teaching controls follow the real move and each mode",
+  { timeout: 75000 },
+  async (t) => {
+    const p = await setup(t);
+    const control = (k) =>
+      p.locator("#board-features [data-feature=" + k + "]");
+    const tap = (k) => control(k).locator("..").tap();
+    await startBot(p, "b15");
+    assert.equal(await p.isVisible("#win-meter"), false);
+    await p.locator(".intersection").nth(40).tap();
+    await p.waitForSelector("#win-meter:visible");
+    await p.waitForTimeout(500);
+    const verifySide = async (side) => {
+      const rate = await p.innerText(
+        "#win-meter span:" + (side === "黑" ? "first" : "last") + "-child",
+      );
+      assert.ok(
+        (await p.innerText("#coach-note")).includes(
+          rate.replace(" ", "棋胜率约 "),
+        ),
+      );
+    };
+    await verifySide("黑");
+    await p.screenshot({ path: "artifacts/assists-play.png" });
+    await tap("territory");
+    assert.equal(await p.locator(".territory-dot").count(), 0);
+    assert.equal(await p.isVisible("#territory-open"), false);
+    await tap("win");
+    assert.equal(await p.isVisible("#win-meter"), false);
+    await tap("hints");
+    assert.doesNotMatch(await p.innerText("#coach-actions"), /给点提示/);
+    await p.tap(badge);
+    assert.equal(await p.locator("#quick-features input:checked").count(), 0);
+    assert.equal(await p.locator("#metric-log p").count(), 1);
+    await p.tap("#quick-features [data-feature=win]");
+    await p.tap("#engine-popover button");
+    assert.ok(await control("win").isChecked());
+    await verifySide("黑");
+    await p.tap("#review-tab");
+    await p.waitForSelector("#next:enabled");
+    await p.tap("#next");
+    if (!(await p.isVisible("#coach"))) await p.tap("#ask-coach");
+    await p.waitForSelector("#win-meter:visible");
+    assert.equal(await p.locator("#board-features input:checked").count(), 3);
+    await verifySide("白");
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: "artifacts/assists-review.png" });
+    await tap("hints");
+    assert.doesNotMatch(await p.innerText("#coach-note"), /小弈建议|推荐分/);
+    await choose(p, "playback-mode", "lesson");
+    await p.tap("#auto");
+    await p.waitForSelector("#coach[data-playing]");
+    await tap("territory");
+    assert.equal(await p.getAttribute("#auto", "aria-pressed"), "true");
+    assert.equal(await p.locator("#metric-log p").count(), 1);
+    await p.tap("#auto");
+    await p.tap("#play-tab");
+    if (!(await p.isVisible("#coach"))) await p.tap("#ask-coach");
+    assert.equal(await p.locator("#board-features input:checked").count(), 1);
+    await p.tap("#undo");
+    assert.equal(await p.isVisible("#win-meter"), false);
+  },
+);

@@ -591,7 +591,7 @@ function narrateMove(target:number,intro=""){
   if(!review||!kifu||lessonReturn)return;
   const record=kifu;
   recordIntro=intro;
-  seek(target,true);
+  if (target !== cursor || intro || !coach.canNarrateRecord) seek(target,true);
   coach.playRecord(()=>{
     if(record===kifu && cursor===target && cursor<record.moves.length) playLesson(cursor+1);
   });

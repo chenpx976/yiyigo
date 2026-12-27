@@ -103,12 +103,14 @@ export function setupPreferences(ctx: {
   function featureOptions(id: string, scope: Scope) {
     const box = el(id);
     box.replaceChildren();
+    box.dataset.scope = scope;
     for (const key of Object.keys(switches) as (keyof Features)[]) {
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "checkbox";
       input.checked = features[scope][key];
       input.dataset.feature = key;
+      input.setAttribute("aria-label", switches[key]);
       input.onchange = () => {
         features[scope][key] = input.checked;
         try {
@@ -119,12 +121,24 @@ export function setupPreferences(ctx: {
         } catch {
           el("pref-warning").hidden = false;
         }
+        for (const peer of document.querySelectorAll<HTMLInputElement>(
+          `[data-scope="${scope}"] input[data-feature="${key}"]`,
+        ))
+          peer.checked = input.checked;
         if (scope === ctx.current().scope) ctx.refreshFeatures();
       };
-      label.append(input, switches[key]);
+      const compact = { hints: "提示", territory: "地盘", win: "胜率" };
+      label.append(
+        input,
+        id === "board-features" ? compact[key] : switches[key],
+      );
       box.append(label);
     }
   }
+  const updateBoardFeatures = () =>
+    featureOptions("board-features", ctx.current().scope);
+  updateBoardFeatures();
+  document.addEventListener("modechange", updateBoardFeatures);
   el("engine-popover").addEventListener("beforetoggle", (e) => {
     if ((e as ToggleEvent).newState === "open") {
       featureOptions("quick-features", ctx.current().scope);

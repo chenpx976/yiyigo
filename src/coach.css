@@ -602,3 +602,37 @@ body .arena #coach:has(#territory-panel:not([hidden])) > :not(#territory-panel) 
     & #coach-engine {display:none}
   }
 }
+
+#coach-assists {
+  display:flex; align-items:center; gap:12px; flex:none;
+  margin:5px 0 2px; min-width:0;
+}
+#board-features {display:flex;gap:5px;flex:1 0 auto}
+#board-features label {
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  flex:1;min-height:35px;min-width:55px;border-radius:9px;
+  color:#c0ccc4;background:#102b25;border:1px solid #b6d5cb33;
+  font-size:13px;white-space:nowrap;cursor:pointer;touch-action:manipulation;
+}
+#board-features label:has(:checked) {color:#bcf5de;background:#245043;border-color:#75c7ab77}
+#board-features label:active {background:#33705c}
+#board-features input {margin:0;accent-color:#90e5c7;width:15px;height:15px}
+#win-meter {width:37%;max-width:188px;font-size:12px;font-variant-numeric:tabular-nums}
+#win-meter > div {display:flex;justify-content:space-between;white-space:nowrap}
+#win-meter > div:last-child {
+  height:8px; margin-top:4px; overflow:hidden; border-radius:5px;
+  background:#978966; box-shadow:0 0 0 1px #c4d5cb55;
+}
+#win-meter i:first-child {width:var(--black-win);background:#091411}
+#win-meter i:last-child {width:var(--white-win);background:#fff8e6}
+@media(prefers-reduced-motion:no-preference){#win-meter i{transition:width .35s ease}}
+@media(max-width:360px),(max-height:610px) {
+  #coach-assists {gap:7px;margin:2px 0}
+  #board-features {gap:4px}
+  #board-features label {min-height:30px;font-size:12px;gap:4px;min-width:49px}
+  #board-features input {width:14px;height:14px}
+  #win-meter {font-size:11px;width:36%}
+}
+@media(max-width:640px),(max-height:540px) and (orientation:landscape){
+  #coach:has(#coach-ask[aria-expanded=true]) #coach-assists {display:none}
+}

@@ -59,6 +59,7 @@ export interface Advice {
   engine: Level;
   warning?: string;
   win?: number;
+  loss?: number;
   lead?: number;
   difference?: number;
 }
@@ -182,10 +183,12 @@ export interface Estimate {
   ownership?: Float32Array;
   policy: Float32Array;
   win: number;
+  loss?: number;
   lead: number;
 }
 interface Edge {
   win?: number;
+  loss?: number;
   ownership?: Float32Array;
   reserved?: boolean;
   point: number | null;
@@ -329,6 +332,7 @@ export async function search(
         edge.reserved = false;
         edge.lead = -next.lead;
         edge.win = next.win;
+        edge.loss = next.loss;
         if (path.length === 1) edge.ownership = next.ownership;
         edge.children = expand(g, next.policy);
         value = next.win;
@@ -385,6 +389,7 @@ export async function search(
     reply: choice.children && best(choice.children).point,
     // A bot reply is displayed after its move, from the next player's perspective.
     win: bot ? choice.win : root.win,
+    loss: bot ? choice.loss : root.loss,
     lead: bot
       ? choice.lead === undefined
         ? undefined
