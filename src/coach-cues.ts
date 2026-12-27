@@ -1,5 +1,4 @@
 import type { Presentation } from "./coach-playback";
-import { coord } from "./position";
 import { indexOfPoint } from "./lessons/course";
 
 type Cue = { mark: HTMLElement; links: HTMLButtonElement[] };
@@ -59,19 +58,13 @@ export class CoachCues {
     this.clear();
     this.view = view;
     const { game, suggestion, text } = view;
-    const ratings = suggestion?.ratings ?? [];
-    const display = ratings.length
-      ? text +
-        "\n推荐分 · " +
-        ratings
-          .map((r) => coord(r.point, game.n) + " " + r.score + "分")
-          .join("　")
-      : text;
+    // The scored candidates have their own lifecycle, independent of
+    // spoken coordinates and preview positions.
     let offset = 0;
     const hits = this.board.querySelectorAll(".intersection");
     const content = document.createDocumentFragment();
     let line: DocumentFragment | HTMLElement = content;
-    for (const key of display.split(/\b([A-HJ-T](?:1[0-9]|[1-9]))\b/g)) {
+    for (const key of text.split(/\b([A-HJ-T](?:1[0-9]|[1-9]))\b/g)) {
       const start = offset;
       offset += key.length;
       if (!/^[A-HJ-T]\d{1,2}$/.test(key)) {
@@ -97,13 +90,13 @@ export class CoachCues {
         continue;
       }
       const stone = game.board[i];
-      const rank = ratings.findIndex((r) => r.point === i);
+      const target = suggestion?.moves[0] === i;
       const kind =
         stone === 1
           ? "black"
           : stone === 2
             ? "white"
-            : rank >= 0
+            : target
               ? "target"
               : game.history.at(-1)?.board[i]
                 ? "removed"
@@ -122,10 +115,6 @@ export class CoachCues {
         mark.dataset.kind = kind;
         mark.dataset.key = key;
         mark.setAttribute("aria-hidden", "true");
-        if (rank >= 0) {
-          mark.dataset.rank = String(rank);
-          mark.dataset.score = String(ratings[rank].score);
-        }
         hits[i]?.append(mark);
         cue = { mark, links: [] };
         this.points.set(i, cue);
@@ -134,15 +123,7 @@ export class CoachCues {
       link.type = "button";
       link.textContent = key;
       link.dataset.kind = kind;
-      if (rank >= 0) link.dataset.rank = String(rank);
-      link.setAttribute(
-        "aria-label",
-        "定位" +
-          label +
-          " " +
-          key +
-          (rank >= 0 ? " 推荐分" + ratings[rank].score + "分" : ""),
-      );
+      link.setAttribute("aria-label", "定位" + label + " " + key);
       link.setAttribute("aria-pressed", "false");
       link.onclick = () => {
         const selected = cue.mark.classList.contains("focused");

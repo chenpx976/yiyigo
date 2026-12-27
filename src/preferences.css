@@ -261,7 +261,7 @@ dialog.preferences {
 }
 
 .feature-options {
-  display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:10px 0;
+  display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin:10px 0;
 }
 .feature-options label {
   min-height:44px;display:flex;align-items:center;justify-content:center;gap:5px;
@@ -282,3 +282,4 @@ dialog.preferences {
  .feature-options label {gap:3px;font-size:12px}
  .feature-options input {width:14px;height:14px}
 }
+#setting-features:not(:has([data-feature=points]:checked)) + .points-help {display:none}

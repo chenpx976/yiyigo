@@ -79,7 +79,7 @@ function releaseWorker(w:Worker){
 const {profiles,features,prepare}=setupPreferences({
   current:()=>({n:game.n,opponent,scope:review?"review":"play"}),
   start:newGame,
-  refreshFeatures:()=>coach.refreshFeatures(),
+  refreshFeatures:key=>coach.refreshFeatures(key),
   changed:scope=>{
     if(teacher.active || lessonReturn || scope !== (review?"review":"play"))return;
     update();
@@ -113,6 +113,7 @@ const coach=new CoachPanel({
 });
 function enterCourse(start:()=>void){
   coach.close();
+  coach.suspendPoints();
   if(lessonReturn)closeLesson();
   cancelBot();stop();recordLoader.cancel();
   start();

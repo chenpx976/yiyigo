@@ -419,6 +419,8 @@ test("speech start events follow references and play a reversible three-move lin
     await p.locator(".intersection").nth(i).click();
   const saved = await p.evaluate(() => localStorage.getItem("yiyigo-v1"));
   await p.click("#ask-coach");
+  await p.check('#board-features [data-feature="points"]');
+  await p.waitForSelector(".candidate[data-rank='0']");
   await p.click("#coach-read");
   assert.equal(await p.locator(".coach-mark.focused").count(), 0);
   const state = () =>

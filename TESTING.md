@@ -1,3 +1,7 @@
+# 自动推荐点
+
+通过 `npm run check` 的 301 项单元测试及构建。Chromium 运行 8 项相关浏览器测试，通过自动推荐、提示、语音、棋谱、自动讲解、单屏布局和偏好保存测试。WebKit 触屏模拟对 b15 执行开局推荐、点击首选、关闭提示、切换推荐点、对手连续应棋、悔棋，名局换手和刷新复测。标记最多三个，均为空点，首选为 100 分。开关复用已有分析时没有新增计算。截图见 `artifacts/points-play.png`、`artifacts/points-review.png`、`artifacts/points-small.png`。未使用实体 iPhone。
+
 # 棋盘旁的辅助开关与黑白胜率条
 
 Mac WebKit 触屏模拟运行 `browser/engine-status.test.mjs` 的 inline teaching 用例。检查黑棋和白棋分别轮到落子时的胜率显示、棋盘旁与详情内的勾选同步、对局与名局独立偏好、进入自动讲解和切换辅助不重复计算、悔棋后清除胜率。截图见 `artifacts/assists-play.png`、`artifacts/assists-review.png`。未使用实体 iPhone。

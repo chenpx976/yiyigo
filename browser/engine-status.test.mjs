@@ -264,3 +264,85 @@ test(
     assert.equal(await p.isVisible("#win-meter"), false);
   },
 );
+
+test(
+  "automatic scored points are independent and follow live turns",
+  { timeout: 90000 },
+  async (t) => {
+    const p = await setup(t);
+    const toggle = (key) =>
+      p.tap("#board-features label:has([data-feature=" + key + "])");
+    const marks = p.locator("#board .candidate:visible");
+    const scores = async () => {
+      await marks.first().waitFor({ timeout: 20000 });
+      const entries = await marks.evaluateAll((es) =>
+        es.map((e) => [
+          e.dataset.key,
+          Number(e.dataset.score),
+          e.parentElement.getAttribute("aria-label"),
+        ]),
+      );
+      console.log(entries);
+      assert.ok(entries.length >= 1 && entries.length <= 3);
+      assert.equal(Math.max(...entries.map((e) => e[1])), 100);
+      for (const [key, score, label] of entries) {
+        assert.ok(score > 0 && score <= 100);
+        assert.equal(label, key + " 空点");
+      }
+      return entries;
+    };
+    await startBot(p, "b15");
+    assert.equal(await marks.count(), 0);
+    await toggle("points");
+    await scores();
+    const first = p.locator('.intersection:has(.candidate[data-rank="0"])');
+    await first.tap();
+    await p.waitForSelector('#board[data-stone-count="2"]');
+    const after = await scores();
+    const measured = await p.locator("#metric-log p").count();
+    await toggle("hints");
+    assert.deepEqual(await scores(), after);
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: "artifacts/points-play.png" });
+    await toggle("points");
+    assert.equal(await p.locator("#board .candidate").count(), 0);
+    await toggle("points");
+    assert.deepEqual(await scores(), after);
+    assert.equal(await p.locator("#metric-log p").count(), measured);
+    await first.tap();
+    await p.waitForSelector('#board[data-stone-count="4"]');
+    await scores();
+    await p.tap("#undo");
+    assert.deepEqual(await scores(), after);
+    await p.tap("#review-tab");
+    await p.waitForSelector("#next:enabled");
+    await p.tap("#next");
+    if (!(await p.isVisible("#coach"))) await p.tap("#ask-coach");
+    await p.waitForSelector("#win-meter:visible");
+    assert.equal(await marks.count(), 0);
+    await toggle("points");
+    await scores();
+    await toggle("hints");
+    await p.tap("#next");
+    await p.waitForSelector("#win-meter:visible");
+    await scores();
+    assert.equal(await p.inputValue("#timeline"), "2");
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: "artifacts/points-review.png" });
+    await p.setViewportSize({ width: 320, height: 568 });
+    await p.waitForTimeout(250);
+    assert.ok(
+      await p.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          document.documentElement.scrollHeight <= innerHeight,
+      ),
+    );
+    await p.screenshot({ path: "artifacts/points-small.png" });
+    await p.tap("#play-tab");
+    await scores();
+    await p.reload();
+    await p.waitForSelector("#board[data-renderer]");
+    await scores();
+  },
+);

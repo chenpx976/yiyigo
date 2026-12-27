@@ -1,3 +1,4 @@
+import { CandidateMarks } from "./candidate-marks";
 import { engineStatus } from "./engine-status";
 import { territoryLesson, TerritoryView } from "./territory";
 import type { Profile, Features } from "./preferences";
@@ -82,7 +83,63 @@ export class CoachPanel {
     changed: Set<number>;
   };
   private repaintAnalysis?: () => void;
-  refreshFeatures() {
+  private candidates = new CandidateMarks();
+  private points?: Recommendation;
+  private pointPosition?: object;
+  private pointProfile?: Profile;
+  private pointsOnly = false;
+  private pointsTimer?: ReturnType<typeof setTimeout>;
+
+  suspendPoints() {
+    clearTimeout(this.pointsTimer);
+    this.candidates.clear();
+    if (this.pointsOnly) {
+      clearTimeout(this.alarm);
+      this.pending?.terminate();
+      this.pending = undefined;
+      this.pointsOnly = false;
+      engineStatus.cancel();
+    }
+  }
+  private updatePoints() {
+    clearTimeout(this.pointsTimer);
+    this.candidates.clear();
+    const record = this.ctx.record();
+    if (
+      !this.game ||
+      !this.ctx.features().points ||
+      this.disabled ||
+      this.game.ended ||
+      this.busy ||
+      record?.playing ||
+      (record && record.cursor >= record.moves.length)
+    ) {
+      this.suspendPoints();
+      return;
+    }
+    if (this.guess) return;
+    if (this.points) return this.candidates.draw(this.game, this.points);
+    if (this.pending || this.analyzingRecord || this.trial || this.guess)
+      return;
+    // Allow a new game, a seek or a lesson to install its regular analysis first.
+    this.pointsTimer = setTimeout(
+      () => {
+        if (
+          !this.pending &&
+          !this.analyzingRecord &&
+          !this.trial &&
+          !this.guess &&
+          !this.points &&
+          this.ctx.features().points &&
+          !document.body.classList.contains("learning")
+        )
+          this.analyze(this.game, false, false, undefined, false, true);
+      },
+      record ? 420 : 80,
+    );
+  }
+  refreshFeatures(key: keyof Features) {
+    if (key === "points") return this.updatePoints();
     el("coach-hint").hidden = !this.ctx.features().hints;
     if (
       this.panel.hidden ||
@@ -194,6 +251,7 @@ export class CoachPanel {
     this.note(text, "互动猜棋");
     el("coach-assists").hidden = true;
     this.guess = answer;
+    this.suspendPoints();
     this.action("揭晓实战", () => answer(null));
     this.ctx.refreshPlayer();
   }
@@ -240,6 +298,7 @@ export class CoachPanel {
     const running = this.playback;
     if (!running) return;
     this.playback = undefined;
+    el("board").removeAttribute("data-live-narration");
     this.territory.erase();
     running.narrator.stop();
     el("coach-read").textContent = "朗读";
@@ -317,6 +376,10 @@ export class CoachPanel {
             el("coach-engine").textContent = this.playback.engine;
           phase = undefined;
         }
+        el("board").toggleAttribute(
+          "data-live-narration",
+          !beat.step && !phase && !this.trial,
+        );
         this.cues.highlight(beat.index);
         if (continuous) {
           const caption = el("coach-caption");
@@ -514,6 +577,8 @@ export class CoachPanel {
     }
     this.pending?.terminate();
     this.pending = undefined;
+    if (this.pointsOnly) this.updatePoints();
+    this.pointsOnly = false;
     clearTimeout(this.alarm);
     this.cues.clear();
     document.querySelector("[data-advice]")?.removeAttribute("data-advice");
@@ -541,6 +606,7 @@ export class CoachPanel {
   close() {
     this.restore();
     this.panel.hidden = true;
+    this.updatePoints();
     el("ask-coach").setAttribute("aria-expanded", "false");
   }
   open() {
@@ -561,6 +627,7 @@ export class CoachPanel {
     reply?: Recommendation,
     analysis?: Advice,
   ) {
+    this.suspendPoints();
     this.clear();
     this.pinned = false;
     this.game = game;
@@ -576,6 +643,15 @@ export class CoachPanel {
         profile: this.ctx.profile(),
       });
     const replyForMove = this.currentReply();
+    const position = last ?? game;
+    if (
+      this.pointPosition !== position ||
+      this.pointProfile !== this.ctx.profile()
+    ) {
+      this.pointPosition = position;
+      this.pointProfile = this.ctx.profile();
+      this.points = replyForMove?.response;
+    }
     this.engine = replyForMove?.engine ?? "本机讲解";
     engineStatus.sync(
       last ?? game,
@@ -596,6 +672,7 @@ export class CoachPanel {
     el("ask-coach").textContent = this.ctx.record() ? "AI 讲解" : "问小弈";
     if (disabled) this.close();
     else if (!this.panel.hidden) this.defaultNote();
+    this.updatePoints();
   }
   private defaultNote() {
     if (this.ctx.record() && this.selected < 0) this.recordLesson();
@@ -883,14 +960,20 @@ export class CoachPanel {
     showEstimate = false,
     recordText?: string,
     demonstrate = false,
+    pointsOnly = false,
   ) {
     if (g.ended) return this.report();
     if (this.busy) return this.note("等小弈落子后，再看下一手。");
     if (showEstimate && !this.ctx.features().win)
       return this.note("胜率目差已关闭。点引擎状态可以开启。");
-    if (!recordText && !showEstimate && !this.ctx.features().hints)
+    if (
+      !pointsOnly &&
+      !recordText &&
+      !showEstimate &&
+      !this.ctx.features().hints
+    )
       return this.note("落子提示已关闭。点引擎状态可以开启。");
-    if (!recordText)
+    if (!recordText && !pointsOnly)
       this.note(
         "正在为" + side(g.turn) + "棋找下一手，首次使用需加载本机模型…",
         "本机分析",
@@ -900,7 +983,13 @@ export class CoachPanel {
       ? this.game.history[g.history.length].move
       : undefined;
     engineStatus.start();
+    this.pointsOnly = pointsOnly;
     const fallback = (reason = "引擎响应超时") => {
+      if (pointsOnly) {
+        this.suspendPoints();
+        engineStatus.fail(reason, "推荐失败");
+        return;
+      }
       engineStatus.fail(reason, recordText ? "本机讲解" : "分析失败");
       if (recordText) {
         const next = this.advance;
@@ -932,8 +1021,16 @@ export class CoachPanel {
         if (data.error) return fallback(data.error);
         engineStatus.done(data);
         this.pending = undefined;
+        this.pointsOnly = false;
+        clearTimeout(this.alarm);
         if (data.warning && data.engine === "rave") w.terminate();
         else this.ctx.release(w);
+        if (!compare) {
+          this.points = data.suggestion ??
+            recommendation(data.move) ?? { moves: [], ratings: [] };
+          this.updatePoints();
+        }
+        if (pointsOnly) return;
         const render = () => {
           const { hints, win: showWin } = this.ctx.features();
           const { move, reply, engine, lead, win } = data;

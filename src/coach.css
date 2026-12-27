@@ -462,7 +462,14 @@ body #coach #coach-note button[data-kind][aria-pressed=true] {color:#102a24;back
   display:block;margin-top:0.45em;color:#a5f0d8;font-weight:550;
 }
 #coach-caption {max-height:11em;white-space:pre-line;color:#b9cdc3}
-.arena:has(#review-panel[data-listening]) .coach-mark[data-rank]:not(.focused) {visibility:hidden}
+/* Hide alternatives in a different position, and let a spoken coordinate
+   take precedence while its highlight is active. */
+#board[inert]:not([data-live-narration]) .candidate,
+.learning .candidate,
+#board .intersection:has(.focused) .candidate,
+#board:is(:not([inert]),[data-live-narration]) .intersection:has(.candidate) :is(.coach-mark:not(.candidate,.focused),.territory-dot) {display:none}
+#board .candidate {pointer-events:none; z-index:2}
+#board .candidate[data-rank="0"] {background:#075646;--cue:#96ffe3}
 #review-panel[data-listening] .review-top .field,
 #review-panel[data-listening] .review-top [data-dialog] {display:none}
 #review-panel[data-listening] .review-top {justify-content:space-between}
@@ -501,7 +508,7 @@ body #coach #coach-note button[data-kind][aria-pressed=true] {color:#102a24;back
 }
 
 #territory-open {color:#a8eed7;font-weight:600;white-space:nowrap}
-#board[data-territory] .coach-mark:not(.focused),
+#board[data-territory] .coach-mark:not(.focused,.candidate),
 .arena:has(#coach[data-playing]) #territory-open,
 .arena:has(#territory-panel:not([hidden])) #territory-open,
 body .arena #coach:has(#territory-panel:not([hidden])) > :not(#territory-panel) {display:none}
@@ -604,20 +611,20 @@ body .arena #coach:has(#territory-panel:not([hidden])) > :not(#territory-panel) 
 }
 
 #coach-assists {
-  display:flex; align-items:center; gap:12px; flex:none;
+  display:flex; align-items:center; gap:8px; flex:none;container-type:inline-size;
   margin:5px 0 2px; min-width:0;
 }
-#board-features {display:flex;gap:5px;flex:1 0 auto}
+#board-features {display:flex;gap:4px;flex:1 1 auto;min-width:0}
 #board-features label {
   display:flex;align-items:center;justify-content:center;gap:5px;
-  flex:1;min-height:35px;min-width:55px;border-radius:9px;
+  flex:1;min-height:35px;min-width:0;border-radius:9px;
   color:#c0ccc4;background:#102b25;border:1px solid #b6d5cb33;
   font-size:13px;white-space:nowrap;cursor:pointer;touch-action:manipulation;
 }
 #board-features label:has(:checked) {color:#bcf5de;background:#245043;border-color:#75c7ab77}
 #board-features label:active {background:#33705c}
 #board-features input {margin:0;accent-color:#90e5c7;width:15px;height:15px}
-#win-meter {width:37%;max-width:188px;font-size:12px;font-variant-numeric:tabular-nums}
+#win-meter {flex:none;width:29%;max-width:188px;font-size:12px;font-variant-numeric:tabular-nums}
 #win-meter > div {display:flex;justify-content:space-between;white-space:nowrap}
 #win-meter > div:last-child {
   height:8px; margin-top:4px; overflow:hidden; border-radius:5px;
@@ -631,8 +638,21 @@ body .arena #coach:has(#territory-panel:not([hidden])) > :not(#territory-panel) 
   #board-features {gap:4px}
   #board-features label {min-height:30px;font-size:12px;gap:4px;min-width:49px}
   #board-features input {width:14px;height:14px}
-  #win-meter {font-size:11px;width:36%}
+  #win-meter {font-size:11px;width:29%}
 }
 @media(max-width:640px),(max-height:540px) and (orientation:landscape){
   #coach:has(#coach-ask[aria-expanded=true]) #coach-assists {display:none}
+}
+
+#board-features label:has([data-feature=points]) {flex:1.24}
+@container (max-width:360px) {
+  #board-features label {font-size:12px;min-width:0;gap:3px}
+  #board-features input {width:14px;height:14px}
+  #win-meter {font-size:11px}
+}
+@container (max-width:305px) {
+  #board-features {gap:2px}
+  #board-features label {font-size:11px;gap:2px}
+  #board-features input {width:12px;height:12px}
+  #win-meter {font-size:10px}
 }

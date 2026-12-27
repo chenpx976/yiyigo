@@ -3,10 +3,15 @@ import "./preferences.css";
 
 export type Profile = { level: Level; depth: Depth };
 export type Scope = "play" | "review";
-const switches = { hints: "落子提示", territory: "地盘预测", win: "胜率目差" };
+const switches = {
+  hints: "落子提示",
+  points: "推荐点",
+  territory: "地盘预测",
+  win: "胜率目差",
+};
 export type Features = Record<keyof typeof switches, boolean>;
 function readFeatures(scope: Scope): Features {
-  const defaults = { hints: true, territory: true, win: true };
+  const defaults = { hints: true, points: false, territory: true, win: true };
   try {
     const stored = JSON.parse(
       localStorage.getItem("yiyigo-features-" + scope) ?? "{}",
@@ -92,7 +97,7 @@ export function setupPreferences(ctx: {
   current: () => { n: number; opponent: Opponent; scope: Scope };
   start: (size: number, opponent: Opponent) => boolean;
   changed: (scope: Scope) => void;
-  refreshFeatures: () => void;
+  refreshFeatures: (key: keyof Features) => void;
   download: (model: Level) => void;
 }) {
   const profiles = { play: loadProfile("play"), review: loadProfile("review") };
@@ -125,9 +130,14 @@ export function setupPreferences(ctx: {
           `[data-scope="${scope}"] input[data-feature="${key}"]`,
         ))
           peer.checked = input.checked;
-        if (scope === ctx.current().scope) ctx.refreshFeatures();
+        if (scope === ctx.current().scope) ctx.refreshFeatures(key);
       };
-      const compact = { hints: "提示", territory: "地盘", win: "胜率" };
+      const compact = {
+        hints: "提示",
+        points: "推荐点",
+        territory: "地盘",
+        win: "胜率",
+      };
       label.append(
         input,
         id === "board-features" ? compact[key] : switches[key],
@@ -176,7 +186,10 @@ export function setupPreferences(ctx: {
     const opponent = checked(form, "opponent") as Opponent;
     const profile = readProfile(draft, "new");
     if (!ctx.start(Number(checked(form, "size")), opponent)) return;
-    if (opponent === "bot") save("play", profile);
+    if (opponent === "bot") {
+      save("play", profile);
+      ctx.changed("play");
+    }
     (el("new-dialog") as HTMLDialogElement).close();
   };
 
