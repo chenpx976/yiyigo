@@ -1,3 +1,20 @@
+# P1 对弈测试与动态搜索
+
+在 Apple Silicon Mac 上用 WebKit 27.2 和 WebGPU 运行项目的 g170 ONNX 与 PUCT。9 路、白贴 7.5 目，空盘与三种四手开局分别交换黑白。每个模型预热一次，固定每批至多 4 个局面，树搜索限时 80 ms，最多 128 次。模型加载与根局面评估另计。每批完成后检查时间，较慢的模型实际用时较多。测试独立于产品动态预算。
+
+| 模型 | 胜负 | 平均搜索次数/手 | 平均树搜索耗时/手 | 搜索次数/秒 |
+| --- | --- | ---: | ---: | ---: |
+| b10 | 5 胜 11 负 | 41.2 | 83.7 ms | 492 |
+| b15 | 7 胜 9 负 | 23.6 | 86.4 ms | 273 |
+| b20 | 12 胜 4 负 | 15.5 | 95.0 ms | 163 |
+
+b20 对 b10 和 b15 都是 6 胜 2 负，b15 对 b10 为 5 胜 3 负。24 局全部连续停手终局，逐手回放和项目面积计分复核通过。180 手未结束会单列。四个开局、短时限与计分规则限制了结论，无法据此推算段位、长期胜率或 19 路排名。
+
+- `npm run bench:arena` 需要 Playwright WebKit 与可用的 WebGPU，可用 `ARENA_MS` 修改时限。完整运行后会更新 [棋谱和统计](artifacts/arena.json)。落点从左上角按行从零编号，null 为停手，margin 为黑减白。
+- `node --import tsx scripts/arena-report.mjs` 只回放已有记录，核对开局、换色、合法性和终局结果。
+- `npm run check` 通过 342 项测试、类型检查和构建。受控计时测试覆盖慢速、加速、突然降速、加载与根评估隔离、批次超时和快速档上限。
+- `node --test browser/search-budget.test.mjs` 验证 Chromium WASM，设置 `TEST_WEBKIT=1` 验证 WebKit WebGPU。触控截图见 [390 × 844](artifacts/budget-390.png) 和 [1180 × 820](artifacts/budget-1180.png)。同为 9 路首手天元，b20 快速档一次 WebGPU 测试完成 24 次，WASM 完成 3 次。未使用 iPhone、iPad 真机测电量、温度或持续负载表现。
+
 # KataGo V7 逐点核对、死活与征子
 
 `npm run check` 通过 338 个测试、类型检查和生产构建。原生参考使用 [KataGo v1.16.3](https://github.com/lightvector/KataGo/tree/v1.16.3/cpp) 的 Eigen CPU 后端与官方原始 g170 权重。输入按本项目规则固定为面积计分、禁止全局同形、禁自杀、无税、无贴子奖励，关闭友好停着。用 `kata-raw-nn 0` 固定方向，独立核对 b6、b10、b15、b20。额外的调试输出只打印原生输入，另用未打补丁的同版本二进制确认全部输出相同。

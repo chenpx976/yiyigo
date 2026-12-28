@@ -254,6 +254,7 @@ async function recommend(
             depth,
             batch,
             bot,
+            "adaptive",
           );
           if (!bot && result.bestLead !== undefined)
             baseline = { key, move: result.move, lead: result.bestLead };

@@ -14,8 +14,13 @@ export function metrics(data: Advice, turn: number) {
   const info = [
     timing.size + " 路",
     engine === "local" ? "" : mode,
+    data.budget
+      ? `动态预算 ${data.budget.visits} 次 / ${duration(data.budget.ms)}`
+      : "",
     backend && timing.reused ? "复用模型" : "",
-    timing.loadMs >= 1 ? "加载用时 " + duration(timing.loadMs) : "",
+    timing.loadMs >= 1
+      ? "加载 " + duration(timing.loadMs).replace(" ", "\u00a0")
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");

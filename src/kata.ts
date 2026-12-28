@@ -1,3 +1,4 @@
+import { adaptiveBudget, type Budget } from "./search-budget";
 import type { Go } from "./engine";
 import { areaTotals, benson } from "./benson";
 import { koAt, ladders } from "./ladder";
@@ -8,10 +9,7 @@ export type Level = "rave" | "local" | Network;
 export type Depth = "quick" | "standard" | "deep";
 
 // Time limits apply to tree exploration after evaluating the root position.
-const budgets: Record<
-  Network,
-  Record<Depth, { visits: number; ms: number }>
-> = {
+const budgets: Record<Network, Record<Depth, Budget>> = {
   b20: {
     quick: { visits: 24, ms: 850 },
     standard: { visits: 128, ms: 3200 },
@@ -43,6 +41,7 @@ export interface Advice {
   territory?: Territory;
   backendNote?: string;
   backend?: "WebGPU" | "WASM";
+  budget?: Budget;
   visits?: number;
   searchMs?: number;
   timing?: {
@@ -198,15 +197,23 @@ export async function search(
   depth: Depth = "standard",
   batch?: { size: number; run: (games: Go[]) => Promise<Estimate[]> },
   bot = false,
+  policy?: Budget | "adaptive",
 ): Promise<Advice> {
   const root = await evaluate(game);
   const edges = expand(game, root.policy);
-  const budget = budgets[engine][depth];
+  const base = budgets[engine][depth];
+  const adaptive =
+    policy === "adaptive"
+      ? adaptiveBudget(base, engine, depth, bot)
+      : undefined;
+  const budget =
+    typeof policy === "object" ? policy : (adaptive?.budget ?? base);
   const searchStart = performance.now();
   const deadline = searchStart + budget.ms;
   let visits = 0,
     batchSize = 0;
   while (visits < budget.visits) {
+    const started = adaptive ? performance.now() : 0;
     const pending: { g: Go; path: Edge[]; terminal?: number }[] = [];
     const limit = Math.min(
       batch?.size ?? 1,
@@ -284,7 +291,9 @@ export async function search(
       }
     }
     visits += pending.length;
-    if (performance.now() >= deadline) break;
+    const now = performance.now();
+    adaptive?.update(visits, leaves.length, now - started);
+    if (now >= deadline) break;
   }
   const searchMs = performance.now() - searchStart;
   const choice = best(edges);
@@ -319,6 +328,7 @@ export async function search(
   }
   return {
     engine,
+    budget: adaptive?.budget,
     visits,
     searchMs,
     batchSize,
