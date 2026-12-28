@@ -1,3 +1,4 @@
+import { saveModel } from "./resumable";
 import runtime from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url";
 import type { Advice, Level } from "./kata";
 import { Go } from "./engine";
@@ -42,6 +43,122 @@ function files(model: string) {
   ];
 }
 
+declare const __B20_CHUNKS__: string[];
+const cacheKey = "yiyigo:" + base.href + ":engine-v1";
+const modelFile = files("b20")[1];
+const panel = document.getElementById("b20-transfer")!;
+let transfer: Promise<void> | undefined;
+let manualProgress: ((bytes: number) => void) | undefined;
+let automatic = false;
+let retryAt = 0;
+let lastPercent = 0;
+let transferNote = "";
+function publish(note: string, percent: number) {
+  lastPercent = percent;
+  transferNote = note;
+  panel.hidden = !automatic;
+  panel.querySelector("small")!.textContent = note;
+  panel.querySelector("progress")!.value = percent;
+  if (selected === "b20" && !button.disabled) {
+    generation++;
+    progress.hidden = false;
+    progress.value = percent;
+    state.textContent = note;
+    button.textContent = percent === 100 ? "验证引擎" : "下载并验证";
+  }
+}
+function fetchB20(cache: Cache) {
+  if (transfer) return transfer;
+  const run = async () => {
+    if (await cache.match(modelFile.url, { ignoreVary: true })) return;
+    let previous = -1;
+    await saveModel(
+      cache,
+      modelFile.url,
+      modelFile.size,
+      __B20_CHUNKS__,
+      (bytes) => {
+        const percent = Math.min(
+          99,
+          Math.floor((100 * bytes) / modelFile.size),
+        );
+        if (previous === percent) return;
+        previous = percent;
+        manualProgress?.(bytes);
+        publish(
+          "b20 下载中 · " +
+            percent +
+            "%" +
+            (automatic ? " · 暂用 b10，完成后自动切换" : ""),
+          percent,
+        );
+      },
+    );
+  };
+  transfer = (
+    navigator.locks ? navigator.locks.request(cacheKey + ":b20", run) : run()
+  )
+    .then(() => {
+      failures.delete("b20");
+      retryAt = 0;
+      if (selected === "b20") error.textContent = "";
+      publish(
+        automatic ? "b20 已下载，下次应棋自动使用。" : "b20 已下载。",
+        100,
+      );
+      automatic = false;
+    })
+    .catch((e) => {
+      retryAt = Date.now() + 60000;
+      publish(
+        "b20 下载暂停，已保留完整分块。" +
+          (e instanceof Error ? e.message : String(e)),
+        lastPercent,
+      );
+      throw e;
+    })
+    .finally(() => {
+      transfer = undefined;
+    });
+  return transfer;
+}
+function background(cache: Cache) {
+  if (transfer || Date.now() < retryAt) return;
+  let attempts = 0;
+  const attempt = () =>
+    fetchB20(cache).catch(() => {
+      if (automatic && navigator.onLine && attempts < 3) {
+        publish(transferNote + "，稍后自动重试。", lastPercent);
+        setTimeout(() => {
+          if (automatic && !transfer) void attempt();
+        }, [1500, 5000, 15000][attempts++]);
+      }
+    });
+  void attempt();
+}
+window.addEventListener("online", () => {
+  if (automatic) {
+    retryAt = 0;
+    void botLevel();
+  }
+});
+export async function botLevel(): Promise<Level> {
+  try {
+    const cache = await caches.open(cacheKey);
+    if (await cache.match(modelFile.url, { ignoreVary: true })) {
+      automatic = false;
+      panel.hidden = true;
+      return "b20";
+    }
+    automatic = true;
+    background(cache);
+  } catch (e) {
+    publish("无法保存 b20，暂用 b10。" + String(e), 0);
+  }
+  return "b10";
+}
+export const preparingB20 = () => automatic || !!transfer;
+
 async function download(cache: Cache, model: string, retry: boolean) {
   const resources = files(model);
   const total = resources.reduce((sum, file) => sum + file.size, 0);
@@ -62,6 +179,17 @@ async function download(cache: Cache, model: string, retry: boolean) {
     };
     show(0);
     try {
+      if (file.url === modelFile.url) {
+        if (retry && !transfer) await cache.delete(file.url);
+        manualProgress = show;
+        try {
+          await fetchB20(cache);
+        } finally {
+          manualProgress = undefined;
+        }
+        completed += file.size;
+        continue;
+      }
       if (!retry && (await cache.match(file.url, { ignoreVary: true }))) {
         completed += file.size;
         continue;
@@ -128,8 +256,6 @@ export function setupEngineDownload(
   take: (model: Level) => Worker,
   release: (worker: Worker) => void,
 ) {
-  const cacheKey = "yiyigo:" + base.href + ":engine-v1";
-
   const options =
     document.querySelector<HTMLFieldSetElement>("#engine-options")!;
   const tabs = document.querySelectorAll<HTMLButtonElement>(
@@ -150,6 +276,11 @@ export function setupEngineDownload(
           ? "本地规则无需下载。"
           : "";
     if (button.hidden) return;
+    if (model === "b20" && preparingB20() && transferNote) {
+      publish(transferNote, lastPercent);
+      button.textContent = transfer ? "下载并验证" : "继续下载";
+      return;
+    }
     const mb = files(model).reduce((s, f) => s + f.size, 0) / 1e6;
     state.textContent =
       "KataGo " + model + " · 含运行库约 " + mb.toFixed(1) + " MB";

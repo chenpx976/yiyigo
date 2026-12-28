@@ -23,7 +23,11 @@ export function engineResult(requested: Level, data: Advice): Result {
   const downgraded = data.engine !== requested || data.backend === "WASM";
   const backend = local ? "本机" : (data.backend ?? "后端未知");
   const reason = [
-    data.engine !== requested ? name(requested) + " 未能完成本次计算。" : "",
+    data.temporary
+      ? "本手暂用 b10，保留 b20 设置。"
+      : data.engine !== requested
+        ? name(requested) + " 未能完成本次计算。"
+        : "",
     data.backend === "WASM"
       ? data.backendNote || "WebGPU 不可用，已改用 WASM。"
       : "",
@@ -33,7 +37,12 @@ export function engineResult(requested: Level, data: Advice): Result {
     .join("\n");
   return {
     label: name(data.engine),
-    state: (downgraded ? "降级 · " : "") + backend,
+    state:
+      (data.temporary && data.backend === "WebGPU"
+        ? "暂用 · "
+        : downgraded
+          ? "降级 · "
+          : "") + backend,
     tone: downgraded ? "fallback" : data.backend === "WebGPU" ? "gpu" : "local",
     detail: [
       "实际使用 " + name(data.engine) + " · " + backend,
@@ -120,6 +129,8 @@ export class EngineStatus {
 
   private show(result: Result) {
     this.renderMetrics(result.stats);
+    document.getElementById("b20-transfer")!.style.display =
+      this.profile.level === "b20" && this.scope === "小弈陪练" ? "" : "none";
     this.buttons.forEach((b) => {
       b.hidden = !this.scope;
       b.dataset.tone = result.tone;

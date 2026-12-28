@@ -5,7 +5,7 @@ import { engineStatus } from "./engine-status";
 import {recordStops} from "./record-stops";
 import { setupPreferences, type Opponent } from "./preferences";
 import { setupMenuPickers } from "./menu-picker";
-import { setupEngineDownload, reportEngineError } from "./engine-download";
+import { botLevel, setupEngineDownload, reportEngineError } from "./engine-download";
 import { CoachPanel, engineLabel } from "./coach-panel";
 import type { Advice, Recommendation } from "./kata";
 import { BoardMarks } from "./lessons/marks";
@@ -86,7 +86,7 @@ const {profiles,plans,features,pairOnly,prepare}=setupPreferences({
     if(teacher.active || lessonReturn || scope !== (review?"review":"play"))return;
     if(worker && !botChanged)return;
     update();
-    if(!review && botChanged) scheduleBot();
+    if(!review && botChanged) scheduleBot(true);
   },
   download:setupEngineDownload(pool.take,pool.release),
 });
@@ -383,11 +383,17 @@ function move(i: number | null,engine?:string,reply?:Recommendation,analysis?:Ad
   if(engine?.includes("降级"))msg(engine+"。"+statusText);
   scheduleBot();
 }
-function scheduleBot() {
+async function scheduleBot(prepare=false) {
   cancelBot();
-  if (document.hidden || review || game.ended || opponent !== "bot" || game.turn !== 2)
+  if (document.hidden || review || game.ended || opponent !== "bot") return;
+  if(game.turn!==2){
+    if(profiles.play.level==="b20" && prepare)void botLevel();
     return;
+  }
   const id = requestId;
+  const requested=profiles.play.level;
+  const level=requested==="b20"?await botLevel():requested;
+  if(id!==requestId||review||document.hidden)return;
   function failBot(message: string) {
     if (id !== requestId || review) return;
     cancelBot();
@@ -398,19 +404,19 @@ function scheduleBot() {
     msg(message);
   }
   try {
-    engineStatus.start();
-    worker = pool.take(profiles.play.level);
+    engineStatus.start({...profiles.play,level});
+    worker = pool.take(level);
     botTimer=setTimeout(()=>failBot("陪练响应超时，已切换双人，可继续落子。"),profiles.play.level==="b20"?130000:profiles.play.level==="b15"?70000:30000);
   } catch {
     failBot("浏览器未能启动陪练，已切换双人。");
     return;
   }
-  msg("小弈正在考虑救急、提子与局部连接……");
+  msg(requested!==level?"暂用 b10 应棋，点击引擎查看 b20 下载进度。":"小弈正在考虑救急、提子与局部连接……");
   worker.onmessage = (
     event: MessageEvent<Advice & { id: number; error?: string }>,
   ) => {
     if (id !== requestId || event.data.id !== id || review) return;
-    reportEngineError(event.data.error || event.data.warning,profiles.play.level);
+    reportEngineError(event.data.error || event.data.warning,level);
     if (event.data.error) {
       failBot("陪练计算失败，已切换双人，可继续落子。");
       return;
@@ -423,11 +429,12 @@ function scheduleBot() {
     else pool.release(worker!);
     worker=null;
     cancelBot();
-    move(event.data.move,engineLabel(event.data.engine,profiles.play.level),event.data.response,event.data);
+    if(requested!==level && event.data.engine===level)event.data.temporary=true;
+    move(event.data.move,event.data.temporary?"暂用 KataGo b10":engineLabel(event.data.engine,profiles.play.level),event.data.response,event.data);
   };
-  worker.onerror = e => {reportEngineError(e.message,profiles.play.level);failBot("浏览器未能启动陪练，已切换双人。")};
+  worker.onerror = e => {reportEngineError(e.message,level);failBot("浏览器未能启动陪练，已切换双人。")};
   worker.postMessage({
-    id,bot:true,...profiles.play,base:new URL(import.meta.env.BASE_URL,document.baseURI).href,
+    id,bot:true,...profiles.play,level,temporary:requested!==level,base:new URL(import.meta.env.BASE_URL,document.baseURI).href,
     position: {
       n: game.n,
       board: game.board,
@@ -698,7 +705,7 @@ document.addEventListener("visibilitychange",()=>{
     pool.clear();
   }else if(!teacher.active){
     coach.resumeAnalysis();
-    if(!review)scheduleBot();
+    if(!review)scheduleBot(true);
   }
 });
 document.addEventListener('keydown', event => {
@@ -774,7 +781,7 @@ try {
 try {
   await board.init();
   update();
-  scheduleBot();
+  scheduleBot(true);
 } catch (error) {
   get("board").textContent =
     "棋盘需要浏览器开启 WebGL / 硬件加速。请换用支持 WebGL 的浏览器后重试。";

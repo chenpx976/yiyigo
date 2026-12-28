@@ -38,6 +38,7 @@ export interface Recommendation {
 }
 export type Territory = { before?: Float32Array; after: Float32Array };
 export interface Advice {
+  temporary?: boolean;
   territory?: Territory;
   backendNote?: string;
   backend?: "WebGPU" | "WASM";

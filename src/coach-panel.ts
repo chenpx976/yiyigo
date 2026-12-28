@@ -9,7 +9,7 @@ import {
   narration,
   type Presentation,
 } from "./coach-playback";
-import { reportEngineError } from "./engine-download";
+import { preparingB20, reportEngineError } from "./engine-download";
 import { CoachCues } from "./coach-cues";
 import "./coach.css";
 import { analyzeEyes } from "./eye-shapes";
@@ -1178,7 +1178,8 @@ export class CoachPanel {
       return;
     }
     try {
-      const w = (this.pending = this.ctx.worker(profile.level));
+      const level=profile.level==="b20"&&preparingB20()?"b10":profile.level;
+      const w = (this.pending = this.ctx.worker(level));
       this.alarm = setTimeout(
         fallback,
         profile.level === "b20"
@@ -1192,7 +1193,7 @@ export class CoachPanel {
       };
       w.onmessage = ({ data }: MessageEvent<Advice & { error?: string }>) => {
         if (this.pending !== w) return;
-        reportEngineError(data.error || data.warning, profile.level);
+        reportEngineError(data.error || data.warning, level);
         if (data.error) return fallback(data.error);
         engineStatus.done(data, profile, label);
         this.pending = undefined;
@@ -1200,13 +1201,14 @@ export class CoachPanel {
         clearTimeout(this.alarm);
         if (data.warning && data.engine === "rave") w.terminate();
         else this.ctx.release(w);
-        this.cache.put(key, data);
+        if(level===profile.level)this.cache.put(key, data);
         renderResult(data);
       };
       w.postMessage({
         id: 0,
         played,
         ...profile,
+        level,
         base: new URL(import.meta.env.BASE_URL, document.baseURI).href,
         position: g,
         komi: this.ctx.komi(),

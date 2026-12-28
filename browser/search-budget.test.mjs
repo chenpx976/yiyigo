@@ -36,6 +36,10 @@ test(
       );
       await p.waitForSelector("#board[data-renderer]");
       await startBot(p, model, true);
+      if (model === "b20")
+        await p.waitForFunction(
+          () => document.querySelector("#b20-transfer progress").value === 100,
+        );
       await p.locator(".intersection").nth(40).tap();
       await p.waitForSelector('#board[data-stone-count="2"]', {
         timeout: 55000,
@@ -46,7 +50,7 @@ test(
       const info = await p.innerText("#metric-info");
       const detail = await p.innerText("#engine-detail");
       console.log(width, detail, info, await p.innerText(".metric-values"));
-      assert.match(detail, new RegExp(model));
+      assert.match(detail, new RegExp("实际使用 KataGo " + model));
       assert.match(detail, gpu ? /WebGPU/ : /WASM/);
       const cap = info.match(/动态预算 (\d+) 次/);
       assert.ok(cap);

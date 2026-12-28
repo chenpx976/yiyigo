@@ -15,12 +15,26 @@ ort.env.wasm.numThreads = 1;
 declare const __ENGINE_BYTES__: Record<string, number>;
 class CoreError extends Error {}
 let initialized = false;
-async function prepareCore() {
+async function engineFile(base: string, url: URL, timeout: number) {
+  try {
+    const cached = await caches.match(url, {
+      cacheName: "yiyigo:" + base + ":engine-v1",
+      ignoreVary: true,
+    });
+    if (cached) return cached;
+  } catch {
+    /* Offline storage can be unavailable in private browsing. */
+  }
+  return fetch(url, { signal: AbortSignal.timeout(timeout) });
+}
+async function prepareCore(base: string) {
   if (initialized) return;
   try {
-    const res = await fetch(new URL(runtime, self.location.href), {
-      signal: AbortSignal.timeout(45000),
-    });
+    const res = await engineFile(
+      base,
+      new URL(runtime, self.location.href),
+      45000,
+    );
     if (!res.ok) throw Error("HTTP " + res.status);
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (
@@ -55,10 +69,12 @@ async function load(
   timeout: number,
 ): Promise<Session> {
   if (cached?.model === model) return cached;
-  await prepareCore();
-  const response = await fetch(new URL("ai/g170-" + model + "-v2.onnx", base), {
-    signal: AbortSignal.timeout(timeout),
-  });
+  await prepareCore(base);
+  const response = await engineFile(
+    base,
+    new URL("ai/g170-" + model + "-v2.onnx", base),
+    timeout,
+  );
   if (!response.ok)
     throw Error(
       "模型请求失败 HTTP " + response.status + " " + response.statusText,
@@ -168,6 +184,7 @@ async function recommend(
   depth?: Depth,
   bot = false,
   guard = false,
+  temporary = false,
 ): Promise<Advice> {
   let loadMs = 0;
   const measure = (
@@ -201,11 +218,24 @@ async function recommend(
   const models = guard ? [level] : networks[level];
   const deadline =
     performance.now() +
-    (level === "b20" ? 110000 : level === "b15" ? 55000 : 24000);
+    (level === "b20"
+      ? 110000
+      : level === "b15"
+        ? 55000
+        : temporary
+          ? 55000
+          : 24000);
   const errors: string[] = [];
   for (const [i, model] of models.entries()) {
     const reserve = 4000 * (models.length - i - 1);
-    const limit = model === "b20" ? 85000 : model === "b15" ? 35000 : 12000;
+    const limit =
+      model === "b20"
+        ? 85000
+        : model === "b15"
+          ? 35000
+          : temporary && model === "b10"
+            ? 40000
+            : 12000;
     try {
       for (;;) {
         const remaining = Math.floor(deadline - performance.now()) - reserve;
@@ -292,6 +322,7 @@ interface Request {
   id: number;
   bot?: boolean;
   guard?: boolean;
+  temporary?: boolean;
   position: PositionData;
   level?: Level;
   depth?: Depth;
@@ -311,6 +342,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       data.depth,
       data.bot,
       data.guard,
+      data.temporary,
     );
     self.postMessage({ id, ...advice });
   } catch (error) {
